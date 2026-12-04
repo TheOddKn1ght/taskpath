@@ -559,10 +559,15 @@
   opacity: 0.35;
 }
 
+.task-list[data-append] > .empty-state {
+  position: relative;
+}
+
 .task-card.drop-before::before,
-.task-card.drop-after::after {
+.task-list[data-append] > :last-child::after {
   content: '';
   position: absolute;
+  pointer-events: none;
   left: 0;
   right: 0;
   height: 3px;
@@ -570,12 +575,36 @@
   background: var(--drop-line);
 }
 
-.task-card.drop-before::before {
+.task-card.drop-before::before,
+.task-list[data-append] > .empty-state::after {
   top: -6px;
 }
 
-.task-card.drop-after::after {
+.task-list[data-append] > .task-card:last-child::after {
   bottom: -6px;
+}
+
+.touch-drag-preview {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  left: clamp(8px, calc(var(--finger-x) - 6rem), calc(100% - 12rem - 8px));
+  top: max(8px, calc(var(--finger-y) - 3rem));
+  width: min(12rem, calc(100% - 16px));
+  padding: 7px 12px;
+  border: 1px solid var(--drop-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 12px var(--shadow);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+.touch-drag-preview:empty {
+  display: none;
 }
 
 .board-footer {
@@ -675,7 +704,9 @@
   contain-intrinsic-size: auto 140px;
 }
 .task-card:focus-within,
-.task-card.dragging {
+.task-card.dragging,
+.task-card.drop-before,
+.task-list[data-append] > .task-card:last-child {
   content-visibility: visible;
 }
 

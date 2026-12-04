@@ -25,6 +25,29 @@ interface Actions {
   archive: (t: Task) => Promise<void>;
   notify: (s: string) => void;
 }
+interface DropTarget {
+  status: Status;
+  beforeId: string | null;
+}
+
+function dropAt(element: Element | null, y: number, draggedId: string): DropTarget | null {
+  const column = element?.closest<HTMLElement>('#board .column');
+  if (!column) return null;
+  const cards = column.getElementsByClassName('task-card') as HTMLCollectionOf<HTMLElement>;
+  // Midpoints are ordered even when a column contains cards of different heights.
+  let first = 0;
+  let end = cards.length;
+  while (first < end) {
+    const mid = Math.floor((first + end) / 2);
+    const rect = cards[mid].getBoundingClientRect();
+    if (y < rect.top + rect.height / 2) end = mid;
+    else first = mid + 1;
+  }
+  // Both slots touching the reserved source card keep its visible position.
+  if (cards[first]?.dataset.id === draggedId || cards[first - 1]?.dataset.id === draggedId)
+    return null;
+  return { status: column.dataset.status as Status, beforeId: cards[first]?.dataset.id ?? null };
+}
 export function Board({
   board,
   route,
@@ -45,14 +68,13 @@ export function Board({
     } | null>(null),
     menu = useRef<HTMLDivElement>(null),
     [dragging, setDragging] = useState<string | null>(null),
-    [target, setTarget] = useState<{
-      status: Status;
-      beforeId: string | null;
-    } | null>(null),
+    [target, setTarget] = useState<DropTarget | null>(null),
     dragId = useRef<string | null>(null),
-    drop = useRef(target),
+    pointerType = useRef('mouse'),
+    preview = useRef<HTMLDivElement>(null),
     touch = useRef<{
       pointer: number;
+      handle: HTMLButtonElement;
       x: number;
       y: number;
       startX: number;
@@ -75,8 +97,10 @@ export function Board({
   function clear() {
     cancelAnimationFrame(raf.current);
     dragId.current = null;
+    const session = touch.current;
     touch.current = null;
-    drop.current = null;
+    if (session?.handle.hasPointerCapture(session.pointer))
+      session.handle.releasePointerCapture(session.pointer);
     setDragging(null);
     setTarget(null);
   }
@@ -88,9 +112,11 @@ export function Board({
       }
     };
     window.addEventListener('keydown', cancel);
+    window.addEventListener('blur', clear);
     return () => {
       cancelAnimationFrame(raf.current);
       window.removeEventListener('keydown', cancel);
+      window.removeEventListener('blur', clear);
     };
   }, []);
   useEffect(() => {
@@ -114,30 +140,14 @@ export function Board({
     };
   }, [context]);
   function mark(element: Element | null, y: number) {
-    const column = element?.closest<HTMLElement>('.column');
-    if (!column) {
-      drop.current = null;
-      setTarget(null);
-      return;
-    }
-    const card = element?.closest<HTMLElement>('.task-card');
-    if (card?.dataset.id === dragId.current) return;
-    let beforeId: string | null = null;
-    if (card) {
-      beforeId =
-        y < card.getBoundingClientRect().top + card.getBoundingClientRect().height / 2
-          ? card.dataset.id!
-          : (card.nextElementSibling as HTMLElement | null)?.dataset.id || null;
-      if (beforeId === dragId.current)
-        beforeId =
-          (card?.nextElementSibling?.nextElementSibling as HTMLElement | null)?.dataset.id || null;
-    }
-    drop.current = { status: column.dataset.status as Status, beforeId };
-    setTarget(drop.current);
+    const dest = dragId.current ? dropAt(element, y, dragId.current) : null;
+    setTarget((prev) =>
+      prev?.status === dest?.status && prev?.beforeId === dest?.beforeId ? prev : dest,
+    );
   }
-  function finish() {
-    const task = board.tasks.find((t) => t.id === dragId.current),
-      dest = drop.current;
+  function finish(element: Element | null, y: number) {
+    const task = board.tasks.find((t) => t.id === dragId.current);
+    const dest = task && dropAt(element, y, task.id);
     clear();
     if (task && dest) run(() => move(task, dest.status, dest.beforeId));
   }
@@ -150,12 +160,30 @@ export function Board({
       if (Math.hypot(t.x - t.startX, t.y - t.startY) < 7) return;
       t.started = true;
       setDragging(dragId.current);
-      const scroll = () => {
+      setContext(null);
+      const nav = document.querySelector<HTMLElement>('#sidebar');
+      let lastFrame = performance.now();
+      let remainder = 0;
+      const scroll = (now: number) => {
         const p = touch.current;
         if (!p) return;
-        const n = p.y < 75 ? -9 : p.y > innerHeight - 75 ? 9 : 0;
-        if (n) {
-          window.scrollBy(0, n);
+        if (!p.handle.isConnected) {
+          clear();
+          return;
+        }
+        const navTop =
+          nav && matchMedia('(max-width: 760px)').matches ? nav.getBoundingClientRect().top : 0;
+        const bottom = navTop > 0 ? navTop : innerHeight;
+        const edge = Math.min(80, bottom / 3);
+        const proximity =
+          p.y < edge ? (p.y - edge) / edge : Math.max(0, (p.y - bottom + edge) / edge);
+        const speed = Math.max(-1, Math.min(1, proximity));
+        const distance = speed * Math.abs(speed) * Math.min(now - lastFrame, 32) + remainder;
+        const pixels = Math.trunc(distance);
+        remainder = speed ? distance - pixels : 0;
+        lastFrame = now;
+        if (pixels) {
+          window.scrollBy({ top: pixels, behavior: 'instant' });
           mark(document.elementFromPoint(p.x, p.y), p.y);
         }
         raf.current = requestAnimationFrame(scroll);
@@ -163,7 +191,9 @@ export function Board({
       raf.current = requestAnimationFrame(scroll);
     }
     e.preventDefault();
-    mark(document.elementFromPoint(e.clientX, e.clientY), e.clientY);
+    preview.current?.style.setProperty('--finger-x', t.x + 'px');
+    preview.current?.style.setProperty('--finger-y', t.y + 'px');
+    mark(document.elementFromPoint(t.x, t.y), t.y);
   }
   function reordered(t: Task, direction: number) {
     const peers = board.tasks.filter((p) => !p.archivedAt && p.status === t.status);
@@ -198,11 +228,15 @@ export function Board({
         }}
         onContextMenu={(e) => {
           e.preventDefault();
+          if (touch.current) return;
           origin.current = e.currentTarget;
           setContext({ task: t, x: e.clientX, y: e.clientY });
         }}
         onDragStart={(e) => {
-          if (archived) return;
+          if (archived || pointerType.current !== 'mouse') {
+            e.preventDefault();
+            return;
+          }
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('text/plain', t.id);
           dragId.current = t.id;
@@ -327,11 +361,18 @@ export function Board({
                   aria-label={'Drag ' + t.title}
                   tabIndex={-1}
                   onPointerDown={(e) => {
-                    if (e.pointerType === 'mouse') return;
+                    if (
+                      e.pointerType === 'mouse' ||
+                      !e.isPrimary ||
+                      e.button !== 0 ||
+                      dragId.current
+                    )
+                      return;
                     e.currentTarget.setPointerCapture(e.pointerId);
                     dragId.current = t.id;
                     touch.current = {
                       pointer: e.pointerId,
+                      handle: e.currentTarget,
                       x: e.clientX,
                       y: e.clientY,
                       startX: e.clientX,
@@ -340,12 +381,17 @@ export function Board({
                     };
                   }}
                   onPointerMove={touchMove}
-                  onPointerUp={() => {
-                    if (touch.current?.started) finish();
+                  onPointerUp={(e) => {
+                    if (touch.current?.pointer !== e.pointerId) return;
+                    if (touch.current.started)
+                      finish(document.elementFromPoint(e.clientX, e.clientY), e.clientY);
                     else clear();
                   }}
-                  onPointerCancel={() => {
-                    if (touch.current) clear();
+                  onPointerCancel={(e) => {
+                    if (touch.current?.pointer === e.pointerId) clear();
+                  }}
+                  onLostPointerCapture={(e) => {
+                    if (touch.current?.pointer === e.pointerId) clear();
                   }}
                 >
                   <Icon name="grip" />
@@ -422,17 +468,23 @@ export function Board({
         }
         tabIndex={-1}
         aria-label={route.view === 'archive' ? 'Archived tasks' : 'Task planning board'}
+        onPointerDownCapture={(e) => {
+          if (e.isPrimary) pointerType.current = e.pointerType;
+        }}
         onDragOver={(e: DragEvent) => {
           if (!dragId.current) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = 'move';
           mark(e.target as Element, e.clientY);
         }}
+        onDragLeave={(e) => {
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+            setTarget(null);
+        }}
         onDrop={(e) => {
           if (!dragId.current) return;
           e.preventDefault();
-          mark(e.target as Element, e.clientY);
-          finish();
+          finish(e.target as Element, e.clientY);
         }}
       >
         {route.view === 'archive' ? (
@@ -476,7 +528,12 @@ export function Board({
                       <span className="column-count">{tasks.length}</span>
                     </div>
                   </header>
-                  <div className="task-list">
+                  <div
+                    className="task-list"
+                    data-append={
+                      (target?.status === status && target.beforeId === null) || undefined
+                    }
+                  >
                     {tasks.length ? (
                       tasks.map((t, i) => card(t, i, tasks.length))
                     ) : (
@@ -499,6 +556,9 @@ export function Board({
             })
         )}
       </section>
+      <div className="touch-drag-preview" ref={preview} aria-hidden="true">
+        {dragging && touch.current?.started && board.tasks.find((t) => t.id === dragging)?.title}
+      </div>
       {context && (
         <div
           ref={menu}

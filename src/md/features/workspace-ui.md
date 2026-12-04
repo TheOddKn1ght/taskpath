@@ -12,6 +12,8 @@ Board columns group tasks with restrained borders and rounded surfaces. Today ke
 
 Keyboard focus must remain visible on search and other controls. Hover effects must not move cards or change their hit targets. Preserve reduced-motion preferences and keep task actions available on touch devices.
 
-These are presentation changes only; task ordering, editing, navigation, and offline persistence retain their existing behavior.
+During a task drag, reserve the card's original space. Use the midpoints of the visible cards to place a single insertion line, including in gaps, after the last card, and at the top of an empty column. On a filtered board, insert before the indicated visible task or append to the column. Returning to the original visible slot, cancelling, or releasing outside a column must leave the saved order untouched.
+
+Touch and pen drags start from the handle after a small movement. Show the task title above the pointer and scroll progressively faster near the edges of the usable board viewport, accounting for the phone's bottom navigation. Keep ordinary card swipes available for scrolling and preserve the keyboard move actions. Commit a successful drop through the usual offline task move.
 
 The disposable QA workspace should exercise populated columns and secondary views: mixed categories and tags, short and long notes, overdue and future dates relative to launch time, reminder-only tasks, running and paused timers, completion history, archived tasks, and previewable files. Keep fixture data encrypted through the normal storage formats and confined to the QA launcher.
