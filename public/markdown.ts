@@ -70,7 +70,7 @@ export function parseMarkdown(markdown: unknown) {
         }
         const text = plain(item).trim();
         const match = text.match(
-          /^(Category|Tags|Due|Reminder|Reminder dismissed|Archived):\s*([^\n]*)$/i,
+          /^(Category|Tags|Schedule|Due|Reminder|Reminder dismissed|Archived):\s*([^\n]*)$/i,
         );
         if (!match) {
           notes.push(text + '\n');
@@ -81,13 +81,18 @@ export function parseMarkdown(markdown: unknown) {
             category: 'category',
             tags: 'tags',
             archived: 'archivedAt',
+            schedule: 'schedule',
             due: 'dueDate',
             reminder: 'reminderAt',
             'reminder dismissed': 'reminderDismissedAt',
           } as Record<string, string>
         )[match[1].toLowerCase()];
         if (key in task) throw new Error(`Task ${tasks.length + 1}: duplicate ${match[1]} field.`);
-        if (key === 'tags') {
+        if (key === 'schedule') {
+          const [start, minutes, ...extra] = match[2].trim().split(/\s+/);
+          if (!minutes || extra.length) throw new Error('Schedule needs a start and minutes.');
+          task.schedule = { start, duration: Number(minutes) };
+        } else if (key === 'tags') {
           try {
             task.tags = normalizeTags(JSON.parse(match[2].trim()));
           } catch {

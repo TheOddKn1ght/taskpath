@@ -1,3 +1,11 @@
+.calendar-view {
+  --calendar-now: #dc2347;
+  --on-calendar-now: #fff;
+  --calendar-open: light-dark(#758095, #a3aabb);
+  --calendar-active: light-dark(#226ada, #79afff);
+  --calendar-done: light-dark(#228253, #75d8a0);
+}
+
 /* Calendar and statistics share the quiet view heading used by the archive. */
 .view-heading {
   display: flex;
@@ -30,14 +38,14 @@
   display: inline-flex;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 
 .segmented button {
   min-height: 30px;
   padding: 6px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-field);
   font-size: 12px;
   color: var(--muted);
 }
@@ -48,6 +56,7 @@
 
 .segmented button[aria-pressed='true'] {
   background: var(--selection);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
   color: var(--accent);
   font-weight: 550;
 }
@@ -70,7 +79,7 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 1px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   overflow: hidden;
   background: var(--line);
 }
@@ -82,8 +91,7 @@
   font-size: 11px;
 }
 
-.weekday-narrow,
-.month-markers {
+.weekday-narrow {
   display: none;
 }
 
@@ -160,59 +168,63 @@
   font-size: 11px;
 }
 
-/* Tasks: compact chips in month cells, full rows in agenda and week lists. */
 .calendar-task {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  align-items: stretch;
+  gap: 2px;
   width: 100%;
   min-width: 0;
   padding: 9px 11px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: var(--radius-button);
   text-align: left;
+  overflow: hidden;
 }
-
+.calendar-task,
+.week-block {
+  border: 0;
+  color: var(--text);
+  background: color-mix(in srgb, var(--tone) 18%, var(--surface));
+}
 .calendar-task:hover {
-  border-color: var(--card-hover);
+  background: color-mix(in srgb, var(--tone) 25%, var(--surface));
 }
-
 .calendar-task-title {
-  min-width: 0;
   font-size: 13px;
-  line-height: 1.4;
+  font-weight: 550;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
-
-.calendar-task-heading {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  min-width: 0;
+.calendar-task small,
+.week-block small {
+  font-size: 11px;
+  font-weight: 400;
+  color: color-mix(in srgb, var(--text) 80%, var(--tone));
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
-
-.calendar-task-kind,
 .calendar-legend,
 .calendar-legend > span {
   display: flex;
   align-items: center;
   gap: 4px;
 }
-
-.calendar-task-kind {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: var(--muted);
+.calendar-view [data-progress='open'] {
+  --tone: var(--calendar-open);
 }
-
-.calendar-task-kind svg,
-.calendar-legend svg {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
+.calendar-view [data-progress='active'] {
+  --tone: var(--calendar-active);
 }
-
+.calendar-view [data-progress='done'] {
+  --tone: var(--calendar-done);
+}
+.calendar-legend i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+}
 .calendar-legend {
   flex-wrap: wrap;
   gap: 16px;
@@ -221,81 +233,33 @@
   font-size: 11px;
 }
 
-.calendar-task.is-reminder {
-  border-style: dashed;
-}
-
 .calendar-task.is-chip {
-  padding: 3px 6px;
-  border: 0;
-  border-left: 3px solid var(--accent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  padding: 4px 6px;
+  border-radius: 7px;
 }
-
 .calendar-task.is-chip .calendar-task-title {
   overflow: hidden;
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.calendar-task.is-chip .calendar-task-kind {
-  margin-top: 1px;
+.calendar-task.is-chip small {
+  font-size: 10px;
 }
-
-.calendar-task.is-chip .calendar-task-kind svg {
-  width: 12px;
-  height: 12px;
+.calendar-task.is-overdue,
+.week-block.is-overdue {
+  box-shadow: inset 0 0 0 1px var(--warning);
 }
-
-.calendar-task.is-chip.is-reminder {
-  border-left-style: dashed;
-  background: var(--column);
-}
-
-.calendar-task.is-chip.is-overdue {
-  border-left-color: var(--warning);
-}
-
-.calendar-task.is-chip.is-done {
-  border-left-color: var(--done-fill);
-  background: var(--done);
-}
-
-.calendar-task.is-done .calendar-task-title {
-  color: var(--done-text);
+.calendar-task[data-progress='done'] .calendar-task-title,
+.week-block[data-progress='done'] span {
   text-decoration: line-through;
-}
-
-.calendar-task-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.calendar-task-meta svg {
-  width: 13px;
-  height: 13px;
-}
-
-.calendar-task.is-overdue .calendar-task-meta {
-  color: var(--warning);
-}
-
-.calendar-task-status,
-.calendar-task-tag {
-  color: var(--muted);
 }
 
 .calendar-agenda {
   margin-top: 20px;
   padding: 0 14px 14px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--column);
 }
 
@@ -331,63 +295,6 @@
   line-height: 1.5;
 }
 
-/* Week: seven columns on wide screens, a day-by-day list otherwise. */
-.week-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 10px;
-  align-items: start;
-}
-
-.week-day {
-  min-width: 0;
-  min-height: 260px;
-  padding: 0 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--column);
-}
-
-.week-day.is-today {
-  border-color: var(--accent-line);
-  background: var(--today);
-}
-
-.week-day h3 {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.week-day-name {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.week-day.is-today .week-day-date {
-  color: var(--accent);
-}
-
-.week-day .calendar-task {
-  padding: 8px;
-}
-
-@media (max-width: 1100px) {
-  .week-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .week-day {
-    min-height: 0;
-  }
-  .week-day h3 {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
-  }
-}
-
-/* Compact month: day numbers with due/reminder icons; details in the agenda. */
 @media (max-width: 900px) {
   .month-weekday {
     padding: 8px 0;
@@ -395,37 +302,30 @@
   }
   .month-cell {
     min-height: 56px;
-    padding: 0;
-  }
-  .month-chips {
-    display: none;
+    padding: 2px;
   }
   .month-day {
-    flex-direction: column;
-    align-items: center;
     justify-content: center;
-    gap: 3px;
     padding: 4px;
   }
-  .month-markers {
-    display: flex;
-    gap: 3px;
-    height: 12px;
-    color: var(--accent);
+  .month-chips {
+    margin-top: 34px;
   }
-  .month-markers svg {
-    display: block;
-    width: 12px;
-    height: 12px;
+  .month-chips .calendar-task.is-chip {
+    padding: 4px 2px;
+    text-align: center;
+    min-height: 36px;
+    justify-content: center;
   }
-  .month-markers .is-overdue {
-    color: var(--warning);
+  .month-chips .calendar-task-title {
+    font-size: 10px;
   }
-  .month-markers .is-done {
-    color: var(--done-text);
+  .month-more {
+    padding: 0;
+    text-align: center;
+    font-size: 10px;
   }
 }
-
 @media (max-width: 760px) {
   .calendar-heading {
     flex-direction: column;
@@ -470,10 +370,9 @@
     height: 30px;
     font-size: 14px;
   }
-  .calendar-agenda,
-  .week-day {
+  .calendar-agenda {
     padding: 0 12px 12px;
-    border-radius: 16px;
+    border-radius: var(--radius-panel);
   }
   .calendar-day-header {
     padding: 12px 0 10px;
@@ -481,12 +380,354 @@
   .calendar-day-header h3 {
     font-size: 15px;
   }
-  .calendar-task {
+  .calendar-list .calendar-task {
     min-height: 44px;
     padding: 12px;
     border-radius: 12px;
   }
-  .week-day .calendar-task {
-    padding: 12px;
+}
+
+.week-scroll {
+  --gutter: 56px;
+  --hour: 52px;
+  height: clamp(360px, calc(100dvh - 225px), 1100px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  user-select: none;
+  -webkit-user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--card-hover) transparent;
+}
+.week-head,
+.week-body {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr);
+}
+.week-grid,
+.week-hours {
+  display: grid;
+  grid-template-columns: repeat(var(--day-count, 7), minmax(0, 1fr));
+}
+.is-three {
+  --day-count: 3;
+}
+.week-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.week-due-label,
+.week-times {
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+.week-due-label:not(:empty) {
+  padding-top: 68px;
+}
+.week-day h3 {
+  margin: 0;
+}
+.week-day h3 button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 62px;
+  padding: 0;
+  text-align: center;
+  line-height: 1;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.week-day h3 button:hover {
+  background: var(--hover);
+}
+.week-day strong {
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 550;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+}
+.week-day.is-today strong {
+  background: var(--green);
+  color: var(--on-green);
+}
+.week-due {
+  min-height: 28px;
+  max-height: 80px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+  display: grid;
+  gap: 2px;
+}
+.week-day,
+.week-track {
+  min-width: 0;
+  border-left: 1px solid var(--line);
+}
+.week-due .calendar-task {
+  min-height: 24px;
+  justify-content: center;
+  overflow: hidden;
+}
+.week-body {
+  padding-block: 12px 28px;
+}
+.week-times span {
+  display: block;
+  height: var(--hour);
+  line-height: 18px;
+  transform: translateY(-9px);
+}
+.week-hours {
+  position: relative;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--hour) - 1px),
+    var(--line) calc(var(--hour) - 1px) var(--hour)
+  );
+}
+.week-track {
+  position: relative;
+}
+.week-track.is-today {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.week-slot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.week-slot:focus-visible {
+  outline-offset: -3px;
+}
+.week-block,
+.week-preview {
+  position: absolute;
+  min-height: calc(var(--hour) / 2 - 1px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  padding: 3px 5px;
+  overflow: hidden;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 550;
+  cursor: grab;
+  -webkit-touch-callout: none;
+  box-shadow: inset 0 -1px var(--surface);
+}
+.week-block {
+  container-type: size;
+}
+.week-block.is-reminder {
+  cursor: pointer;
+}
+.week-block span {
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.week-block small {
+  font-size: 10px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+@container (height < 28px) or (width < 34px) or ((width < 70px) and (height < 42px)) {
+  .week-block small {
+    display: none;
+  }
+}
+@container (height < 28px) {
+  .week-block span {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+/* Short, wide blocks can fit the time beside the title. */
+@container (height < 28px) and (width >= 115px) {
+  .week-block span {
+    padding-right: 72px;
+  }
+  .week-block small {
+    display: block;
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0;
+    white-space: nowrap;
+  }
+}
+.week-block:hover,
+.week-block:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--tone);
+  outline-offset: -1px;
+}
+.week-resize {
+  position: absolute;
+  inset: auto 0 0;
+  height: 8px;
+  cursor: ns-resize;
+}
+.week-resize:hover {
+  background: var(--tone);
+}
+.week-time-line {
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--calendar-now) 65%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+.week-time-line time {
+  position: absolute;
+  right: calc(100% + 2px);
+  width: calc(var(--gutter) - 4px);
+  transform: translateY(-50%);
+  border-radius: 6px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 20px;
+  background: var(--calendar-now);
+  color: var(--on-calendar-now);
+}
+.week-now {
+  z-index: 1;
+  transform: translateY(-1px);
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  height: 2px;
+  background: var(--calendar-now);
+}
+.week-now::before {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: inherit;
+  top: -3px;
+  left: -4px;
+}
+.week-preview {
+  pointer-events: none;
+  z-index: 3;
+  width: 100%;
+  background: var(--green);
+  color: var(--on-green);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .week-block,
+  .week-preview,
+  .week-due .calendar-task {
+    font-size: 11px;
+    padding: 2px;
+  }
+}
+@media (max-width: 760px) {
+  .week-scroll {
+    --gutter: 46px;
+    --hour: 42px;
+    height: max(340px, calc(100dvh - 300px));
+    margin-inline: -10px;
+    border-radius: 18px;
+  }
+  .week-body {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+  .week-times,
+  .week-time-line time,
+  .week-due-label {
+    font-size: 12px;
+  }
+  .calendar-view .calendar-heading {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .calendar-view .calendar-heading h2 {
+    font-size: 17px;
+  }
+  .calendar-view .segmented button {
+    padding-inline: 8px;
+  }
+  .week-block,
+  .week-preview {
+    font-size: 10px;
+    line-height: 1.12;
+    padding: 2px;
+  }
+  .week-block span {
+    -webkit-line-clamp: 2;
+  }
+  .week-due .calendar-task-title {
+    font-size: 10px;
+  }
+  .week-due {
+    max-height: 54px;
+    padding-inline: 1px;
+  }
+}
+
+.is-three .week-block {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.is-three .week-block small {
+  font-size: 11px;
+}
+@media (max-width: 760px) {
+  .calendar-legend {
+    margin: 2px 0 10px;
+    gap: 12px;
+  }
+  .calendar-controls {
+    gap: 4px;
+  }
+  .calendar-step {
+    gap: 0;
+  }
+  .is-three .week-block {
+    padding: 3px 4px;
+    font-size: 11px;
+  }
+  .is-three .week-block small {
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .calendar-view .segmented button {
+    padding-inline: 4px;
+  }
+  .calendar-step .secondary-button {
+    padding-inline: 7px;
   }
 }

@@ -18,7 +18,18 @@
   font-size: 12px;
 }
 
+#preview-markdown,
+#confirm-import,
 #markdown-file {
+  margin-top: 14px;
+}
+@media (max-width: 760px) {
+  #markdown-text {
+    font-size: 16px;
+  }
+}
+#markdown-file {
+  max-width: 100%;
   font-size: 12px;
 }
 

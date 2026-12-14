@@ -57,6 +57,42 @@ function readSystemTheme(mode: 'light' | 'dark') {
   } catch {}
   return mode;
 }
+function FontPicker() {
+  const font = useSyncExternalStore(
+    appearanceSubscription,
+    () => document.documentElement.dataset.font || 'default',
+  );
+  return (
+    <fieldset className="font-picker">
+      <legend>App font</legend>
+      <div>
+        {Object.entries({ default: 'Default', serif: 'Serif', comic: 'Comic Neue' }).map(
+          ([value, label]) => (
+            <label key={value} className={'font-option font-option-' + value}>
+              <input
+                type="radio"
+                name="app-font"
+                checked={font === value}
+                value={value}
+                onChange={() => {
+                  document.documentElement.dataset.font = value;
+                  try {
+                    if (value === 'default') localStorage.removeItem('taskpath-font');
+                    else localStorage.setItem('taskpath-font', value);
+                  } catch {
+                    /* Keep the current page usable without browser storage. */
+                  }
+                }}
+              />
+              <span aria-hidden="true">Aa</span>
+              {label}
+            </label>
+          ),
+        )}
+      </div>
+    </fieldset>
+  );
+}
 export function ThemeDialog({ close }: { close: () => void }) {
   const [selected, setSelected] = useState(() => {
     try {
@@ -81,86 +117,89 @@ export function ThemeDialog({ close }: { close: () => void }) {
   }, []);
   return (
     <Dialog id="theme-dialog" title="Choose theme" onClose={close}>
-      {selected === 'system' && (
-        <fieldset className="system-theme-settings">
-          <legend>Follow your device’s appearance</legend>
-          <div className="system-theme-pair">
-            {(['light', 'dark'] as const).map((mode) => (
-              <label key={mode}>
-                <span>{mode === 'light' ? 'Light mode' : 'Dark mode'}</span>
-                <select
-                  aria-label={mode === 'light' ? 'Theme for light mode' : 'Theme for dark mode'}
-                  value={pair[mode]}
-                  onChange={(event) => {
-                    const theme = event.target.value;
-                    try {
-                      localStorage.setItem('taskpath-theme-' + mode, theme);
-                    } catch {}
-                    setPair((current) => ({ ...current, [mode]: theme }));
-                    window.dispatchEvent(
-                      new CustomEvent('taskpath-system-themes', { detail: { mode, theme } }),
-                    );
-                  }}
-                >
-                  {choicesFor(mode).map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          <p>Switches automatically with your device. Saved in this browser.</p>
-        </fieldset>
-      )}
-      <div id="theme-choices" className="theme-choices">
-        {themes.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className="theme-choice"
-            aria-pressed={selected === t.id}
-            onClick={() => {
-              try {
-                if (t.id === 'system') localStorage.removeItem('taskpath-theme');
-                else localStorage.setItem('taskpath-theme', t.id);
-              } catch {}
-              setSelected(t.id);
-              window.dispatchEvent(new CustomEvent('taskpath-theme', { detail: t.id }));
-            }}
-          >
-            <span className={'theme-preview' + (t.id === 'system' ? ' theme-system' : '')}>
-              {t.id === 'system' ? (
-                '◐'
-              ) : (
-                <img
-                  src={`/assets/__TASKPATH_RELEASE__/themes/${t.id}/favicon.svg`}
-                  width={32}
-                  height={32}
-                  alt=""
-                />
-              )}
-            </span>
-            <span>{t.name}</span>
-          </button>
-        ))}
+      <div className="appearance-settings">
+        <FontPicker />
+        {selected === 'system' && (
+          <fieldset className="system-theme-settings">
+            <legend>Follow your device’s appearance</legend>
+            <div className="system-theme-pair">
+              {(['light', 'dark'] as const).map((mode) => (
+                <label key={mode}>
+                  <span>{mode === 'light' ? 'Light mode' : 'Dark mode'}</span>
+                  <select
+                    aria-label={mode === 'light' ? 'Theme for light mode' : 'Theme for dark mode'}
+                    value={pair[mode]}
+                    onChange={(event) => {
+                      const theme = event.target.value;
+                      try {
+                        localStorage.setItem('taskpath-theme-' + mode, theme);
+                      } catch {}
+                      setPair((current) => ({ ...current, [mode]: theme }));
+                      window.dispatchEvent(
+                        new CustomEvent('taskpath-system-themes', { detail: { mode, theme } }),
+                      );
+                    }}
+                  >
+                    {choicesFor(mode).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <p>Switches automatically with your device. Saved in this browser.</p>
+          </fieldset>
+        )}
+        <div id="theme-choices" className="theme-choices">
+          {themes.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="theme-choice"
+              aria-pressed={selected === t.id}
+              onClick={() => {
+                try {
+                  if (t.id === 'system') localStorage.removeItem('taskpath-theme');
+                  else localStorage.setItem('taskpath-theme', t.id);
+                } catch {}
+                setSelected(t.id);
+                window.dispatchEvent(new CustomEvent('taskpath-theme', { detail: t.id }));
+              }}
+            >
+              <span className={'theme-preview' + (t.id === 'system' ? ' theme-system' : '')}>
+                {t.id === 'system' ? (
+                  '◐'
+                ) : (
+                  <img
+                    src={`/assets/__TASKPATH_RELEASE__/themes/${t.id}/favicon.svg`}
+                    width={32}
+                    height={32}
+                    alt=""
+                  />
+                )}
+              </span>
+              <span>{t.name}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </Dialog>
   );
 }
 
 const themeSnapshot = () => document.documentElement.dataset.theme || 'light';
-const themeSubscription = (notify: () => void) => {
+const appearanceSubscription = (notify: () => void) => {
   const observer = new MutationObserver(notify);
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-theme'],
+    attributeFilter: ['data-theme', 'data-font'],
   });
   return () => observer.disconnect();
 };
 export function ThemeIcon() {
-  const theme = useSyncExternalStore(themeSubscription, themeSnapshot);
+  const theme = useSyncExternalStore(appearanceSubscription, themeSnapshot);
   return (
     <img
       src={`/assets/__TASKPATH_RELEASE__/themes/${theme}/favicon.svg`}

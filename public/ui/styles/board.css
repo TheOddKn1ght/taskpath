@@ -10,7 +10,7 @@
   min-height: 420px;
   padding: 0 12px 12px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   background: var(--column);
   display: flex;
   flex-direction: column;
@@ -22,7 +22,7 @@
 }
 
 .column-header {
-  padding: 18px 4px 16px;
+  padding: 16px 4px;
 }
 
 .column-title {
@@ -43,7 +43,7 @@
   height: 22px;
   padding-inline: 6px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius-field);
   background: var(--surface);
   color: var(--muted);
   font-size: 11px;
@@ -68,7 +68,7 @@
   padding: 13px 12px 9px;
   border: 1px solid var(--line);
   background: var(--surface);
-  border-radius: 7px;
+  border-radius: var(--radius-card);
   position: relative;
   cursor: grab;
 }
@@ -204,14 +204,27 @@
 }
 
 .schedule-hint {
-  font-size: 10px;
-  line-height: 1.7;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--muted);
   margin-top: 10px;
 }
 
-.schedule-date-row {
-  align-items: flex-end;
+.task-schedule .field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-block: 14px;
+}
+.task-schedule .field {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .task-schedule .field-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
 }
 
 .schedule-date-toggle {
@@ -241,15 +254,6 @@
 .schedule-actions .subtle-button {
   padding: 4px 0;
   font-size: 11px;
-}
-
-.schedule-fields {
-  flex-direction: column;
-  gap: 0;
-}
-
-.schedule-fields .field {
-  margin-top: 15px;
 }
 
 .reminder-panel {
@@ -438,7 +442,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--menu);
-  box-shadow: 0 8px 28px var(--menu-shadow);
+  box-shadow: var(--elevation-floating);
   backdrop-filter: blur(12px);
 }
 
@@ -537,6 +541,8 @@
 }
 
 .quick-add button {
+  align-items: center;
+  justify-content: center;
   display: none;
   padding: 0;
 }
@@ -713,8 +719,12 @@
 /* Board refinements do not affect the archive's horizontal cards. */
 .column .task-card {
   padding: 14px 12px 10px;
-  border-radius: 10px;
-  box-shadow: 0 1px 2px var(--shadow);
+}
+
+@media (hover: hover) {
+  .column .task-card:hover {
+    box-shadow: var(--elevation-floating);
+  }
 }
 
 .column .task-title {

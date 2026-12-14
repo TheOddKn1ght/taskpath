@@ -1,3 +1,12 @@
+:root {
+  --radius-field: 8px;
+  --radius-button: 10px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --radius-dialog: 24px;
+  --elevation-floating: 0 2px 8px var(--shadow), 0 4px 24px var(--shadow);
+}
+
 * {
   box-sizing: border-box;
 }

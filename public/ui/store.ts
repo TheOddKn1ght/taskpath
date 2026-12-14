@@ -92,7 +92,7 @@ export function refresh(): Promise<void> {
             : local.error
               ? `Sync paused · ${local.pending.length} pending`
               : local.pending.length
-                ? `${local.pending.length} changes saved on this device`
+                ? `${local.pending.length} change${local.pending.length === 1 ? '' : 's'} saved on this device`
                 : local.online && !local.syncComplete
                   ? 'Syncing tasks…'
                   : local.online
@@ -129,13 +129,32 @@ export function mutate(
 export function mutate(path: string, method: string, body?: unknown): Promise<MutationResult>;
 export async function mutate(path: string, method: string, body?: unknown): Promise<unknown> {
   if (snapshot.busy) throw new Error('A change is being saved. Try again in a moment.');
-  const epoch = snapshot.epoch;
+  const { epoch, board } = snapshot;
+  const planned = (task: Task) =>
+    !task.archivedAt &&
+    !task.deletedAt &&
+    task.status !== 'done' &&
+    (task.status === 'today' || task.schedule?.start.slice(0, 10) === board?.day);
+  const completing =
+    method === 'PATCH' && (body as Partial<Task> | undefined)?.status === 'done'
+      ? board?.tasks.find((task) => path === `/api/tasks/${task.id}` && planned(task))
+      : undefined;
   publish({ busy: true });
   try {
     const result = await offlineRequest(path, method, body);
     await refresh();
     if (epoch !== snapshot.epoch || !isUnlocked())
       throw new Error('Workspace locked. Encrypted changes remain saved.');
+    const next = snapshot.board;
+    if (
+      completing &&
+      next &&
+      next.day === board?.day &&
+      next.tasks.some((task) => task.id === completing.id && task.status === 'done') &&
+      !next.tasks.some(planned)
+    ) {
+      window.dispatchEvent(new Event('taskpath:day-complete'));
+    }
     return result;
   } finally {
     if (epoch === snapshot.epoch) publish({ busy: false });

@@ -17,6 +17,7 @@ export interface Task {
   updatedAt: string;
   deletedAt: string | null;
   archivedAt: string | null;
+  schedule?: { start: string; duration: number } | null;
   dueDate: string | null;
   reminderAt: string | null;
   reminderDismissedAt: string | null;

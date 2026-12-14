@@ -27,7 +27,11 @@ export function WorkspaceHeader({
   options: WorkspaceOption[];
 }) {
   return (
-    <header className="app-header">
+    <header
+      className={
+        route.view === 'board' || route.view === 'archive' ? 'app-header' : 'app-header inline-add'
+      }
+    >
       <div className="app-heading">
         <h1>
           taskpath<span>.</span>

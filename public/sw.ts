@@ -11,6 +11,8 @@ const FILES = (
         'app.js',
         'theme.js',
         'style.css',
+        'comic-neue-400.woff2',
+        'comic-neue-700.woff2',
         'manifest.webmanifest',
         'favicon.svg',
         'icon-192.png',

@@ -184,6 +184,20 @@ export function validate(task: unknown): asserts task is Task {
     !['work', 'personal'].includes(value.category)
   )
     throw new Error('Invalid column or category.');
+  if (value.schedule != null) {
+    const { start, duration } = value.schedule as NonNullable<Task['schedule']>;
+    if (
+      typeof start !== 'string' ||
+      start.length !== 16 ||
+      !validDate(start.slice(0, 10)) ||
+      !/^T([01]\d|2[0-3]):[0-5]\d$/.test(start.slice(10)) ||
+      !Number.isInteger(duration) ||
+      duration < 1 ||
+      duration > 1440
+    )
+      throw new Error('Choose a valid scheduled start and a duration of 1 to 1440 minutes.');
+    value.schedule = { start, duration };
+  }
   if (value.dueDate != null && !validDate(value.dueDate))
     throw new Error('Choose a valid due date.');
   for (const field of [
@@ -338,7 +352,16 @@ export function queueChange(
     } else throw new Error('Choose Dismiss or Snooze.');
   } else {
     if (task.deletedAt) throw new Error('That task was deleted.');
-    for (const key of ['title', 'notes', 'category', 'status', 'dueDate', 'reminderAt', 'tags'])
+    for (const key of [
+      'title',
+      'notes',
+      'category',
+      'status',
+      'dueDate',
+      'schedule',
+      'reminderAt',
+      'tags',
+    ])
       if (key in input) Object.assign(task, { [key]: input[key] });
     if (
       'reminderAt' in input &&

@@ -15,7 +15,14 @@
   cursor: pointer;
 }
 
+.task-filters .picker-trigger > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .picker-trigger::after {
+  flex-shrink: 0;
   content: '⌄';
   color: var(--muted);
   margin-left: auto;

@@ -53,3 +53,55 @@
 #rollover-dialog h3 {
   overflow-wrap: anywhere;
 }
+
+.day-complete,
+.confetti {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+}
+.day-complete:not(:empty) {
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--green);
+  color: var(--on-green);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--elevation-floating);
+}
+.confetti {
+  inset: 0;
+  overflow: hidden;
+}
+.confetti i {
+  position: absolute;
+  top: 64%;
+  left: 50%;
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+  background: #ff3279;
+  opacity: 0;
+}
+/* An odd cycle gives both alternating launch sides every color. */
+.confetti i:nth-child(7n + 2) {
+  background: #00c6ff;
+}
+.confetti i:nth-child(7n + 3) {
+  background: #ffbf00;
+}
+.confetti i:nth-child(7n + 4) {
+  background: #9955ff;
+}
+.confetti i:nth-child(7n + 5) {
+  background: #00d98b;
+}
+.confetti i:nth-child(7n + 6) {
+  background: #ff672b;
+}
+.confetti i:nth-child(7n) {
+  background: #3478ff;
+}

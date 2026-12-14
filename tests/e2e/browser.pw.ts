@@ -103,9 +103,45 @@ test('phone layout fits six tabs and task views without horizontal scroll', asyn
   }
   const noHorizontalScroll = () =>
     page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const longTag = 'internationalisationimprovements';
+  await page.locator('#new-task').click();
+  await page.locator('#task-title').fill('Narrow screen check');
+  await page.locator('#task-tag-input').fill(longTag);
+  await page.locator('#add-tag').click();
+  await page.locator('#task-schedule summary').click();
+  const fields = page.locator('.schedule-fields .field');
+  expect((await fields.nth(1).boundingBox())!.y).toBeGreaterThan(
+    (await fields.first().boundingBox())!.y,
+  );
+  await page.locator('#save-task').click();
+  await expect(page.locator('#task-dialog')).toHaveCount(0);
+  await page.evaluate((tag) => (location.hash = '#board?tag=' + tag), longTag);
+  await expect(page.locator('#tag-filter')).toHaveText(longTag);
+  for (const width of [320, 768]) {
+    await page.setViewportSize({ width, height: 820 });
+    expect(await noHorizontalScroll()).toBe(true);
+    expect(
+      await page.locator('#tag-filter').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 900, height: 820 });
+  expect(
+    await page
+      .locator('.board')
+      .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+  ).toBe(2);
+  const menu = page.locator('.app-menu');
+  expect(
+    Math.abs(
+      (await menu.boundingBox())!.y - (await page.locator('#theme-toggle').boundingBox())!.y,
+    ),
+  ).toBeLessThan(5);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('[data-view="calendar"]').click();
+  await expect(page.locator('.week-track')).toHaveCount(7);
+  await page.getByRole('button', { name: 'Month', exact: true }).click();
   await expect(page.locator('.month-grid')).toBeVisible();
-  await expect(page.locator('.month-chips').first()).toBeHidden();
+  await expect(page.locator('.month-markers')).toHaveCount(0);
   expect(await noHorizontalScroll()).toBe(true);
   await page.getByRole('button', { name: 'Week', exact: true }).click();
   await expect(page.locator('.week-day')).toHaveCount(7);
@@ -113,10 +149,15 @@ test('phone layout fits six tabs and task views without horizontal scroll', asyn
     await page
       .locator('.week-grid')
       .evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(' ').length),
-  ).toBe(1);
+  ).toBe(7);
   expect(await noHorizontalScroll()).toBe(true);
   await page.locator('[data-view="time"]').click();
   await expect(page.locator('#time-view')).toBeVisible();
+  expect(await noHorizontalScroll()).toBe(true);
+  await expect(page.locator('#new-task')).toHaveCSS('position', 'static');
+  await page.locator('[data-view="files"]').click();
+  await expect(page.locator('#files-view')).toBeVisible();
+  await expect(page.locator('#new-task')).toHaveCSS('position', 'static');
   expect(await noHorizontalScroll()).toBe(true);
   await page.locator('[data-view="stats"]').click();
   await expect(page.locator('#stats-view')).toBeVisible();
@@ -501,4 +542,67 @@ test('tag manager creates reusable names, merges assignments and deletes offline
     manager.getByRole('region', { name: 'Tag offline name', exact: true }),
   ).toBeVisible();
   await expect(page.locator('#greeting')).toContainText('Tag keeper');
+});
+
+test('app font previews, syncs between tabs and persists offline on phones', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { userId } = await (await page.request.get('/test-account?fresh=1')).json();
+  await page.goto('/');
+  const family = (selector: string) =>
+    page.locator(selector).evaluate((el) => getComputedStyle(el).fontFamily);
+  const original = await family('body');
+  await page.locator('#unlock-theme').click();
+  const choice = (name: string) => page.getByRole('radio', { name, exact: true });
+  await expect(choice('Default')).toBeChecked();
+  const serif = await family('.font-option-serif');
+  expect(serif).not.toBe(original);
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.locator('#unlock-theme').click();
+  await choice('Serif').check();
+  await expect(other.getByRole('radio', { name: 'Serif' })).toBeChecked();
+  await other.close();
+  await page.locator('#theme-choices').getByRole('button', { name: 'Dark', exact: true }).click();
+  await page.keyboard.press('Escape');
+  expect(await family('#unlock-user')).toBe(serif);
+  await page.locator('#unlock-user').fill(userId);
+  await page.locator('#unlock-password').fill('browser harness password 2026');
+  await page.locator('[name="remember"]').check();
+  await page.locator('#unlock-submit').click();
+  await expect(page.locator('#save-status')).toContainText('All changes synced');
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  expect(await family('#new-task')).toBe(serif);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#main')).toBeVisible();
+  await page.locator('[data-view="calendar"]').click();
+  expect(await family('.week-day.is-today strong')).toBe(serif);
+  await page.locator('.app-menu').click();
+  await page.getByRole('menuitem', { name: 'Theme and font…' }).click();
+  await expect(choice('Serif')).toBeChecked();
+  expect(
+    await page.locator('.appearance-settings').evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await choice('Comic Neue').check();
+  await page.reload();
+  await expect(page.locator('#main')).toBeVisible();
+  expect(await family('body')).toContain('Comic Neue');
+  for (const weight of [400, 700]) {
+    expect(
+      await page.evaluate(
+        async (weight) => (await document.fonts.load(weight + ' 14px "Comic Neue"')).length,
+        weight,
+      ),
+    ).toBeGreaterThan(0);
+  }
+  await page.locator('#theme-toggle').click();
+  await expect(choice('Comic Neue')).toBeChecked();
+  await choice('Default').check();
+  expect(await family('body')).toBe(original);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('taskpath-font'))).toBeNull();
 });

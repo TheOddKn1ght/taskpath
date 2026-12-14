@@ -58,7 +58,7 @@ test('all new themes restore before render, follow cross-tab changes and keep sy
   );
   for (const id of ids) {
     const attrs = new Map<string, string>();
-    const dataset: { theme?: string } = {};
+    const dataset: { theme?: string; font?: string } = {};
     const events = new Map<
       string,
       (e: { key?: string; newValue?: string | null; detail?: string }) => void
@@ -98,7 +98,7 @@ test('all new themes restore before render, follow cross-tab changes and keep sy
 });
 
 function themeRuntime(values: Record<string, string> = {}, unavailable = false) {
-  const dataset: { theme?: string } = {};
+  const dataset: { theme?: string; font?: string } = {};
   const attrs = new Map<string, string>();
   const events = new Map<string, (e: unknown) => void>();
   let changed = () => {};
@@ -223,4 +223,22 @@ test('high contrast themes meet 7:1 text and 3:1 control-boundary contrast', () 
     expect(contrast(t['on-green']!, t.green!)).toBeGreaterThanOrEqual(7);
     expect(contrast(t['on-toast']!, t.toast!)).toBeGreaterThanOrEqual(7);
   }
+});
+
+test('app font restores before render and stays independent of color preferences', () => {
+  const r = themeRuntime({ 'taskpath-font': 'serif' });
+  expect(r.dataset.font).toBe('serif');
+  r.mode(true);
+  r.emit('taskpath-theme', { detail: 'ocean' });
+  expect(r.dataset.font).toBe('serif');
+  r.emit('storage', { key: 'taskpath-font', newValue: null });
+  expect(r.dataset.font).toBe('default');
+  expect(r.dataset.theme).toBe('ocean');
+  r.emit('storage', { key: 'taskpath-font', newValue: 'serif' });
+  expect(r.dataset.font).toBe('serif');
+  r.emit('storage', { key: null, newValue: null });
+  expect(r.dataset.font).toBe('default');
+  expect(themeRuntime({ 'taskpath-font': 'comic' }).dataset.font).toBe('comic');
+  expect(themeRuntime({ 'taskpath-font': 'unknown' }).dataset.font).toBe('default');
+  expect(themeRuntime({}, true).dataset.font).not.toBe('serif');
 });

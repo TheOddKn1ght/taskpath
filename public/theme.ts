@@ -1,6 +1,11 @@
 // Apply appearance before styles load. Preferences belong to this browser, not a vault.
 (() => {
   const key = 'taskpath-theme';
+  const fontKey = 'taskpath-font';
+  function applyFont(value: string | null) {
+    document.documentElement.dataset.font =
+      value === 'serif' || value === 'comic' ? value : 'default';
+  }
   const root = '/assets/__TASKPATH_RELEASE__/';
   const themes = [
     { id: 'light', name: 'Light', color: '#fafaf8' },
@@ -64,6 +69,7 @@
     themes.some((theme) => theme.id === value) ? value : null;
   let preference: string | null = null;
   try {
+    applyFont(localStorage.getItem(fontKey));
     preference = valid(localStorage.getItem(key));
   } catch {
     /* Storage may be unavailable. */
@@ -101,6 +107,7 @@
     if (!preference) apply();
   });
   window.addEventListener('storage', (event) => {
+    if (event.key === fontKey || event.key === null) applyFont(event.newValue);
     if (event.key === key + '-light' || event.key === key + '-dark') {
       const mode = event.key === key + '-light' ? 'light' : 'dark';
       pair[mode] = modeTheme(mode, event.newValue);

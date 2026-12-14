@@ -1,5 +1,14 @@
 import { test, expect } from 'bun:test';
-import { isOverdue, tasksByDay, weekDays, weekStart } from '../public/calendar-model';
+import { ClientStore } from './client-helpers';
+import {
+  calendarProgress,
+  threeDays,
+  dayBlocks,
+  isOverdue,
+  tasksByDay,
+  weekDays,
+  weekStart,
+} from '../public/calendar-model';
 import type { Task } from '../public/types';
 const task = (id: string, values: Partial<Task> = {}): Task => ({
   id,
@@ -89,4 +98,95 @@ test('only open tasks past their due date are overdue', () => {
     ['done', false],
   ]);
   expect(isOverdue(days.get('2026-10-01')![0], '2026-10-01')).toBe(false);
+});
+
+test('overnight work splits at midnight and keeps independent markers', () => {
+  const days = tasksByDay(
+    [
+      task('trip', {
+        schedule: { start: '2026-10-04T23:45', duration: 60 },
+        dueDate: '2026-10-05',
+        reminderAt: '2026-10-04T22:15:00Z',
+      }),
+    ],
+    'Europe/Berlin',
+  );
+  const blocks = (day: string) =>
+    dayBlocks(day, days.get(day)!, 'Europe/Berlin').map((b) => [
+      b.start,
+      b.end,
+      b.reminder,
+      b.lanes,
+    ]);
+  expect(blocks('2026-10-04')).toEqual([[1425, 1440, false, 1]]);
+  expect(blocks('2026-10-05')).toEqual([
+    [0, 45, false, 2],
+    [15, 15, true, 2],
+  ]);
+  expect(days.get('2026-10-05')![0].due).toBe(true);
+});
+test('overlaps reuse lanes and reset after a group ends', () => {
+  const day = '2026-10-05';
+  const tasks = ['09:00', '09:15', '09:45', '10:00'].map((time, i) =>
+    task(time, { schedule: { start: day + 'T' + time, duration: i === 0 ? 60 : 30 } }),
+  );
+  const blocks = dayBlocks(day, tasksByDay(tasks, 'UTC').get(day)!, 'UTC');
+  expect(blocks.map((b) => [b.lane, b.lanes])).toEqual([
+    [0, 2],
+    [1, 2],
+    [1, 2],
+    [0, 2],
+  ]);
+  expect(
+    dayBlocks(
+      day,
+      tasksByDay(
+        tasks.filter((_, i) => i !== 2),
+        'UTC',
+      ).get(day)!,
+      'UTC',
+    ).at(-1)?.lanes,
+  ).toBe(1);
+});
+test('offline schedule changes preserve deadlines and reminder delivery', () => {
+  const store = new ClientStore(':memory:');
+  const original = store.create({
+    title: 'plan',
+    dueDate: '2027-01-01',
+    reminderAt: '2027-01-01T10:15:00Z',
+  });
+  const schedule = { start: '2026-12-31T10:15', duration: 30 };
+  store.update(original.id, { schedule });
+  expect(store.board().tasks[0]).toMatchObject({
+    schedule,
+    dueDate: original.dueDate,
+    reminderAt: original.reminderAt,
+    reminderToken: original.reminderToken,
+  });
+  for (const invalid of [
+    { ...schedule, start: '2026-02-30T12:00' },
+    { ...schedule, start: '2026-12-31T24:00' },
+    { ...schedule, duration: 0 },
+    { ...schedule, duration: 1441 },
+    { ...schedule, duration: 1.5 },
+  ]) {
+    expect(() => store.update(original.id, { schedule: invalid })).toThrow();
+  }
+  expect(store.update(original.id, { schedule: null }).schedule).toBeNull();
+});
+
+test('three days centers the selection across year boundaries', () => {
+  expect(threeDays('2027-01-01')).toEqual(['2026-12-31', '2027-01-01', '2027-01-02']);
+});
+test('calendar colors reflect tracked work and completion independently of planning', () => {
+  const work = task('planning', { status: 'today' });
+  expect(calendarProgress(work)).toBe('open');
+  work.timeTracking = { startedAt: null, elapsedMs: 0 };
+  expect(calendarProgress(work)).toBe('open');
+  work.timeTracking.startedAt = '2026-12-15T09:30:00Z';
+  expect(calendarProgress(work)).toBe('active');
+  work.timeTracking = { startedAt: null, elapsedMs: 1500 };
+  expect(calendarProgress(work)).toBe('active');
+  work.status = 'done';
+  expect(calendarProgress(work)).toBe('done');
 });

@@ -3,7 +3,7 @@ dialog {
   max-width: calc(100vw - 28px);
   max-height: calc(100dvh - 28px);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-dialog);
   padding: 24px;
   background: var(--paper);
   color: inherit;
@@ -19,24 +19,38 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 15px;
+  gap: 16px;
 }
 
 .dialog-top h2 {
   font-size: 18px;
-  font-weight: 550;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .dialog-top .icon-button {
   margin-right: -5px;
 }
 
+:is(#tags-dialog, #auto-lock-dialog, #history-dialog, #push-dialog) > p,
+#history-dialog details {
+  margin-top: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#history-dialog details > * + * {
+  margin-top: 10px;
+}
+:is(#auto-lock-dialog, #push-dialog) > button,
+:is(#nickname-dialog, #password-dialog) form > .primary-button {
+  margin-top: 16px;
+}
 .field {
   display: flex;
   flex-direction: column;
   gap: 8px;
   font-size: 12px;
-  margin-top: 19px;
+  margin-top: 16px;
   position: relative;
   color: var(--muted);
 }
@@ -46,7 +60,7 @@ dialog::backdrop {
 .field select {
   padding: 11px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-field);
   background: var(--surface);
   width: 100%;
   font-size: 13px;

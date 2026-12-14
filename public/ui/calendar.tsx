@@ -1,10 +1,23 @@
 import { useMemo, useState } from 'react';
 import type { Board, Route, Task } from '../types.js';
 import { monthDays, shiftDate, shiftMonth } from '../picker-model.js';
-import { isOverdue, tasksByDay, weekDays, type CalendarEntry } from '../calendar-model.js';
+import {
+  calendarProgress,
+  clock,
+  workspaceClock,
+  scheduleSegment,
+  progressLabels,
+  threeDays,
+  isOverdue,
+  tasksByDay,
+  weekDays,
+  type CalendarEntry,
+} from '../calendar-model.js';
 import { Icon } from './icons';
+import { WeekGrid } from './week-grid';
 import { columns } from './store';
-type Mode = 'month' | 'week';
+const modes = { month: 'Month', week: 'Week', three: '3 days' };
+type Mode = keyof typeof modes;
 const MODE_KEY = 'taskpath-calendar-mode';
 // Calendar dates are plain YYYY-MM-DD values; formatting at noon UTC avoids DST shifts.
 const at = (day: string) => new Date(`${day}T12:00:00Z`);
@@ -15,70 +28,54 @@ const WEEKDAYS = weekDays('2024-01-01').map((day) => ({
   short: format(day, { weekday: 'short' }),
   narrow: format(day, { weekday: 'narrow' }),
 }));
-function periodLabel(mode: Mode, anchor: string) {
+function periodLabel(mode: Mode, anchor: string, days: string[]) {
   if (mode === 'month') return format(anchor, { month: 'long', year: 'numeric' });
-  const days = weekDays(anchor);
+
   return new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     timeZone: 'UTC',
-  }).formatRange(at(days[0]), at(days[6]));
-}
-function reminderTime(task: Task, timezone: string) {
-  return new Date(task.reminderAt!).toLocaleTimeString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: timezone,
-  });
+  }).formatRange(at(days[0]), at(days[days.length - 1]));
 }
 function CalendarTask({
   entry,
+  day,
   today,
   timezone,
   edit,
   chip = false,
 }: {
   entry: CalendarEntry;
+  day?: string;
   today: string;
   timezone: string;
   edit: (t: Task) => void;
   chip?: boolean;
 }) {
   const { task } = entry,
-    done = task.status === 'done',
+    progress = calendarProgress(task),
     overdue = isOverdue(entry, today);
+  const period =
+    day && entry.scheduled && task.schedule ? scheduleSegment(day, task.schedule) : null;
+  const range = period ? clock(period.start) + '–' + clock(period.end) : '';
+  const reminder = entry.reminder ? workspaceClock(Date.parse(task.reminderAt!), timezone) : '';
   const meta = [
-    entry.reminder ? `Reminder ${reminderTime(task, timezone)}` : '',
+    range,
+    reminder ? 'Reminder ' + reminder : '',
     entry.due ? (overdue ? 'Overdue' : 'Due') : '',
   ].filter(Boolean);
   return (
     <button
       type="button"
-      className={`calendar-task${entry.reminder && !entry.due ? ' is-reminder' : ''}${chip ? ' is-chip' : ''}${done ? ' is-done' : ''}${overdue ? ' is-overdue' : ''}`}
-      aria-label={`${task.title}. ${meta.join(', ')}. ${columns[task.status]}.`}
-      title={`${task.title} · ${meta.join(' · ')}`}
+      className={`calendar-task${chip ? ' is-chip' : ''}${overdue ? ' is-overdue' : ''}`}
+      data-progress={progress}
+      aria-label={`${task.title}. ${progressLabels[progress]}. ${meta.join(', ')}. ${columns[task.status]}.`}
+      title={`${task.title} · ${progressLabels[progress]} · ${meta.join(' · ')}`}
       onClick={() => edit(task)}
     >
-      <span className="calendar-task-heading">
-        <span className="calendar-task-kind" aria-hidden="true">
-          {entry.due && <Icon name="calendar" />}
-          {entry.reminder && <Icon name="bell" />}
-        </span>
-        <span className="calendar-task-title">{task.title}</span>
-      </span>
-      {!chip && (
-        <span className="calendar-task-meta">
-          {overdue && <Icon name="info" />}
-          {meta.join(' · ')}
-          <span className="calendar-task-status">{columns[task.status]}</span>
-          {task.tags.slice(0, 2).map((tag) => (
-            <span key={tag} className="calendar-task-tag">
-              #{tag}
-            </span>
-          ))}
-        </span>
-      )}
+      <span className="calendar-task-title">{task.title}</span>
+      {(range || reminder) && <small>{range || reminder}</small>}
     </button>
   );
 }
@@ -91,18 +88,23 @@ export function CalendarView({
   board: Board;
   route: Route;
   edit: (t: Task) => void;
-  create: (due: string) => void;
+  create: (due: string, start?: string) => void;
 }) {
   const today = board.day;
   const [mode, setMode] = useState<Mode>(() => {
     try {
-      return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month';
+      const saved = localStorage.getItem(MODE_KEY);
+      return saved === 'month' || saved === 'three' ? saved : 'week';
     } catch {
-      return 'month';
+      return 'week';
     }
   });
   const [anchor, setAnchor] = useState(today),
     [selected, setSelected] = useState(today);
+  const days = useMemo(
+    () => (mode === 'three' ? threeDays(anchor) : weekDays(anchor)),
+    [mode, anchor],
+  );
   const byDay = useMemo(
     () =>
       tasksByDay(
@@ -124,7 +126,10 @@ export function CalendarView({
     } catch {}
   };
   const step = (amount: number) => {
-    const next = mode === 'month' ? shiftMonth(anchor, amount) : shiftDate(anchor, 7 * amount);
+    const next =
+      mode === 'month'
+        ? shiftMonth(anchor, amount)
+        : shiftDate(anchor, (mode === 'three' ? 1 : 7) * amount);
     setAnchor(next);
     setSelected(
       mode === 'month'
@@ -134,16 +139,16 @@ export function CalendarView({
         : next,
     );
   };
-  const unit = mode === 'month' ? 'month' : 'week';
-  const addButton = (day: string, compact = false) => (
+  const unit = mode === 'three' ? 'day' : mode;
+  const addButton = (day: string) => (
     <button
       type="button"
-      className={compact ? 'icon-button calendar-add' : 'secondary-button calendar-add'}
+      className="secondary-button calendar-add"
       aria-label={`Add task on ${fullDate(day)}`}
       onClick={() => create(day)}
     >
       <Icon name="plus" />
-      {!compact && 'Add task'}
+      Add task
     </button>
   );
   const selectedEntries = entries(selected);
@@ -156,13 +161,13 @@ export function CalendarView({
     >
       <header className="view-heading calendar-heading">
         <h2 id="calendar-title" aria-live="polite">
-          {periodLabel(mode, anchor)}
+          {periodLabel(mode, anchor, days)}
         </h2>
         <div className="calendar-controls">
           <div className="segmented" role="group" aria-label="Calendar layout">
-            {(['month', 'week'] as const).map((m) => (
+            {(Object.keys(modes) as Mode[]).map((m) => (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => choose(m)}>
-                {m === 'month' ? 'Month' : 'Week'}
+                {modes[m]}
               </button>
             ))}
           </div>
@@ -196,15 +201,13 @@ export function CalendarView({
           </div>
         </div>
       </header>
-      <div className="calendar-legend" aria-label="Calendar entry types">
-        <span>
-          <Icon name="calendar" />
-          Task due
-        </span>
-        <span>
-          <Icon name="bell" />
-          Reminder
-        </span>
+      <div className="calendar-legend" aria-label="Task progress">
+        {Object.entries(progressLabels).map(([key, label]) => (
+          <span key={key} data-progress={key}>
+            <i aria-hidden="true" />
+            {label}
+          </span>
+        ))}
       </div>
       {mode === 'month' ? (
         <>
@@ -234,30 +237,12 @@ export function CalendarView({
                     onClick={() => setSelected(day)}
                   >
                     <span className="month-day-number">{Number(day.slice(8))}</span>
-                    {list.length > 0 && (
-                      <span className="month-markers" aria-hidden="true">
-                        {(['due', 'reminder'] as const).map((kind) => {
-                          const matching = list.filter((e) => e[kind]);
-                          if (!matching.length) return null;
-                          const done = matching.every((e) => e.task.status === 'done');
-                          return (
-                            <span
-                              key={kind}
-                              className={
-                                done ? 'is-done' : kind === 'due' && overdue ? 'is-overdue' : ''
-                              }
-                            >
-                              <Icon name={kind === 'due' ? 'calendar' : 'bell'} />
-                            </span>
-                          );
-                        })}
-                      </span>
-                    )}
                   </button>
                   <div className="month-chips">
                     {list.slice(0, 3).map((e) => (
                       <CalendarTask
                         key={e.task.id}
+                        day={day}
                         entry={e}
                         today={today}
                         timezone={board.timezone}
@@ -289,6 +274,7 @@ export function CalendarView({
                 {selectedEntries.map((e) => (
                   <CalendarTask
                     key={e.task.id}
+                    day={selected}
                     entry={e}
                     today={today}
                     timezone={board.timezone}
@@ -297,52 +283,35 @@ export function CalendarView({
                 ))}
               </div>
             ) : (
-              <p className="calendar-empty">Nothing due or reminded on this day.</p>
+              <p className="calendar-empty">No tasks on this day.</p>
             )}
           </section>
         </>
       ) : (
-        <div className="week-grid">
-          {weekDays(anchor).map((day) => {
-            const list = entries(day);
-            return (
-              <section
-                key={day}
-                className={`week-day${day === today ? ' is-today' : ''}${day < today ? ' is-past' : ''}`}
-                aria-label={fullDate(day)}
-              >
-                <header className="calendar-day-header">
-                  <h3 aria-current={day === today ? 'date' : undefined}>
-                    <span className="week-day-name">{format(day, { weekday: 'short' })}</span>
-                    <span className="week-day-date">
-                      {format(day, { month: 'short', day: 'numeric' })}
-                    </span>
-                  </h3>
-                  {addButton(day, true)}
-                </header>
-                {list.length ? (
-                  <div className="calendar-list">
-                    {list.map((e) => (
-                      <CalendarTask
-                        key={e.task.id}
-                        entry={e}
-                        today={today}
-                        timezone={board.timezone}
-                        edit={edit}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <p className="calendar-empty">No tasks</p>
-                )}
-              </section>
-            );
-          })}
-        </div>
+        <WeekGrid
+          board={board}
+          days={days}
+          byDay={byDay}
+          create={create}
+          edit={edit}
+          step={step}
+          dueChip={(entry) => (
+            <CalendarTask
+              key={entry.task.id}
+              entry={{ ...entry, scheduled: false, reminder: false }}
+              today={today}
+              timezone={board.timezone}
+              edit={edit}
+              chip
+            />
+          )}
+        />
       )}
       <p className="calendar-note">
-        Tasks appear on their due date and on the day of their reminder, in {board.timezone}.
-        Archived tasks are hidden.
+        {board.timezone} ·{' '}
+        {mode !== 'month'
+          ? 'Select a time to schedule work or a date to add a deadline.'
+          : 'Scheduled tasks, deadlines and reminders.'}
       </p>
     </section>
   );

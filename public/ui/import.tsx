@@ -98,7 +98,7 @@ export function ImportDialog({
         Preview import
       </button>
       {preview && (
-        <section id="import-preview">
+        <section id="import-preview" className="import-preview">
           <p id="import-summary">
             {preview.tasks.length} tasks to add · {preview.skipped} duplicates skipped
           </p>

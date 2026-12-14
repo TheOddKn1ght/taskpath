@@ -7,6 +7,7 @@ import { WorkspaceNav } from './workspace-nav';
 import { WorkspaceHeader } from './workspace-header';
 import { ReminderPanel } from './reminders';
 import { ArchiveDetails } from './archive-details';
+import { DayComplete } from './day-complete';
 import { Toast } from './toast';
 import { Nickname } from './nickname';
 import { getInstallPrompt, subscribeInstall, installApp } from './install';
@@ -74,6 +75,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       task: Task | null;
       draft?: Pick<Task, 'title' | 'notes' | 'tags' | 'category'>;
       due?: string;
+      scheduledStart?: string;
       status: Status;
     } | null>(null),
     [details, setDetails] = useState<string | null>(null),
@@ -485,6 +487,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       fn: () => run(toggleNotifications),
     },
     { icon: 'bell', label: 'Background reminders…', fn: () => setModal('push') },
+    { icon: 'sun', label: 'Theme and font…', fn: theme },
     { icon: 'edit', label: 'Manage tags…', fn: () => setModal('tags') },
     { icon: 'upload', label: 'Import Markdown…', fn: () => setModal('import') },
     { icon: 'download', label: 'Export Markdown', fn: () => run(() => download(true)) },
@@ -639,10 +642,11 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
               board={board}
               route={route}
               edit={edit}
-              create={(due) =>
+              create={(due, scheduledStart) =>
                 setEditor({
                   task: null,
-                  due,
+                  due: scheduledStart ? undefined : due,
+                  scheduledStart,
                   status:
                     due === board.day ? 'today' : weekStart(due) === board.week ? 'week' : 'later',
                 })
@@ -812,6 +816,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           <p>Your planning timezone: {board?.timezone}. Weeks begin on Monday.</p>
         </Dialog>
       )}
+      {board && <DayComplete />}
       {toast && (
         <Toast
           text={toast.text}

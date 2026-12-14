@@ -58,6 +58,9 @@
   flex: none;
   color: var(--muted);
 }
+#search::-webkit-search-cancel-button {
+  display: none;
+}
 .task-search-field input {
   flex: 1;
   min-width: 0;

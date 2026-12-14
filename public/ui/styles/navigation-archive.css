@@ -163,6 +163,21 @@
   }
 }
 
+@media (min-width: 761px) and (max-width: 1000px) {
+  .toolbar > .search {
+    flex: 1 0 100%;
+    max-width: none;
+  }
+  #main .toolbar {
+    gap: 6px;
+  }
+  #main .toolbar #tag-filter {
+    max-width: 100px;
+  }
+  #focus-today span {
+    display: none;
+  }
+}
 .board.is-archive {
   display: block;
   min-height: 400px;

@@ -121,6 +121,23 @@
     width: 26px;
     height: 26px;
   }
+  #main .app-header.inline-add {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 44px);
+  }
+  .app-header.inline-add #new-task {
+    position: static;
+    grid-area: 1 / 2;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  .app-header.inline-add #theme-toggle {
+    grid-area: 1 / 3;
+  }
+  .app-header.inline-add .app-menu {
+    grid-area: 1 / 4;
+  }
   #theme-toggle {
     grid-area: 1 / 2;
     width: 44px;
@@ -168,7 +185,7 @@
     gap: 8px;
     min-width: 0;
   }
-  .task-filters > .picker-trigger {
+  .task-filters > :is(#category-filter, #tag-filter) {
     flex: 1;
     width: 0;
     max-width: none;
@@ -268,7 +285,7 @@
   }
   .task-notes,
   .task-dates,
-  .task-card .card-tags {
+  .column .task-card .card-tags {
     margin-left: 48px;
   }
   .task-notes {
@@ -321,7 +338,7 @@
     bottom: calc(var(--mobile-tabs-height) + env(safe-area-inset-bottom) + 12px);
     max-width: calc(100vw - 24px);
   }
-  body:has(#new-task:not([hidden])) .toast {
+  body:has(.app-header:not(.inline-add) #new-task:not([hidden])) .toast {
     bottom: calc(var(--mobile-tabs-height) + env(safe-area-inset-bottom) + 84px);
   }
   .files-heading {
@@ -350,15 +367,28 @@
     max-width: 100%;
     margin: auto 0 0;
     max-height: calc(100dvh - env(safe-area-inset-top) - 12px);
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
     padding: 20px 16px max(20px, env(safe-area-inset-bottom));
     overscroll-behavior: contain;
   }
-  .task-dialog .dialog-top > button {
+  .dialog-top .icon-button {
     min-width: 44px;
     min-height: 44px;
   }
+  .reminder-panel .reminder-row {
+    gap: 4px 6px;
+  }
+  .reminder-row .reminder-open {
+    flex: 1 1 calc(100% - 24px);
+    min-height: 44px;
+  }
+  .reminder-row > .subtle-button {
+    min-height: 44px;
+    padding-inline: 5px;
+  }
   .task-dialog .dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     position: sticky;
     bottom: calc(-1 * max(20px, env(safe-area-inset-bottom)));
     background: var(--paper);

@@ -15,6 +15,7 @@ test('Markdown round trip preserves content, order, dates, categories, and dismi
     status: 'week',
     category: 'work',
     dueDate: '2026-09-10',
+    schedule: { start: '2026-09-09T10:15', duration: 45 },
   });
   store.create({
     title: 'Second weekly task',
@@ -41,6 +42,7 @@ test('Markdown round trip preserves content, order, dates, categories, and dismi
       task.notes,
       task.status,
       task.category,
+      task.schedule,
       task.dueDate,
       task.reminderAt,
       task.reminderDismissedAt,

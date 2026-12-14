@@ -49,6 +49,8 @@ const assets = new Map<string, [string, string]>([
   ['/dates.js', ['dates.js', 'text/javascript; charset=utf-8']],
   ['/snooze.js', ['snooze.js', 'text/javascript; charset=utf-8']],
   ['/theme.js', ['theme.js', 'text/javascript; charset=utf-8']],
+  ['/comic-neue-400.woff2', ['comic-neue-400.woff2', 'font/woff2']],
+  ['/comic-neue-700.woff2', ['comic-neue-700.woff2', 'font/woff2']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
   ['/offline-shell', ['index.html', 'text/html; charset=utf-8']],

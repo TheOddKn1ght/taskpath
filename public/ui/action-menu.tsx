@@ -35,12 +35,17 @@ export function ActionMenu({
     const popup = menu.current!,
       anchor = trigger.current!;
     const position = () => {
+      const sidebar = document.getElementById('sidebar');
+      const bottom =
+        sidebar && getComputedStyle(sidebar).position === 'fixed' && sidebar.offsetHeight
+          ? sidebar.getBoundingClientRect().top
+          : innerHeight;
+      popup.style.maxHeight = Math.max(0, bottom - 16) + 'px';
       const rect = anchor.getBoundingClientRect(),
         bounds = popup.getBoundingClientRect();
       popup.style.left =
         Math.max(8, Math.min(rect.right - bounds.width, innerWidth - bounds.width - 8)) + 'px';
-      popup.style.top =
-        Math.max(8, Math.min(rect.bottom + 6, innerHeight - bounds.height - 8)) + 'px';
+      popup.style.top = Math.max(8, Math.min(rect.bottom + 6, bottom - bounds.height - 8)) + 'px';
     };
     position();
     const opened = anchor.getBoundingClientRect();

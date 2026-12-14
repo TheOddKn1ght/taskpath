@@ -240,7 +240,7 @@ export function Select({
         })
       }
     >
-      {options.find((o) => o.value === value)?.label || 'Choose'}
+      <span>{options.find((o) => o.value === value)?.label || 'Choose'}</span>
     </button>
   );
 }
@@ -460,15 +460,17 @@ export function DatePicker({
   value,
   onChange,
   timed = false,
+  workspace,
   defaultDate = '',
 }: {
   value: string;
   onChange: (value: string) => void;
   timed?: boolean;
+  workspace?: { timezone: string; day: string };
   defaultDate?: string;
 }) {
   const picker = useContext(PickerContext),
-    label = timed ? 'Remind me' : 'Due date';
+    label = workspace ? 'Scheduled start' : timed ? 'Remind me' : 'Due date';
   return (
     <button
       type="button"
@@ -483,6 +485,7 @@ export function DatePicker({
           date: true,
           content: (
             <Calendar
+              workspace={workspace}
               initial={value || defaultDate}
               timed={timed}
               commit={(v) => {
@@ -500,14 +503,16 @@ export function DatePicker({
 }
 export function Calendar({
   initial,
+  workspace,
   timed,
   commit,
 }: {
   initial: string;
+  workspace?: { timezone: string; day: string };
   timed: boolean;
   commit: (v: string) => void;
 }) {
-  const today = localReminderValue(new Date().toISOString()).slice(0, 10),
+  const today = workspace?.day || localReminderValue(new Date().toISOString()).slice(0, 10),
     [date, setDate] = useState(initial.slice(0, 10)),
     [time, setTime] = useState(initial.slice(11, 16)),
     [cursor, setCursor] = useState(validCalendarDate(date) ? date : today),
@@ -647,7 +652,9 @@ export function Calendar({
         )}
       </div>
       {timed && (
-        <p className="picker-hint">Timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+        <p className="picker-hint">
+          Timezone: {workspace?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+        </p>
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -668,7 +675,9 @@ export function Calendar({
             try {
               if (!validCalendarDate(date)) throw new Error('Enter a valid date as YYYY-MM-DD.');
               const v = date + (timed ? 'T' + time : '');
-              if (timed) reminderFromInput(v);
+              if (workspace && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+                throw new Error('Enter a valid time as HH:mm.');
+              if (timed && !workspace) reminderFromInput(v);
               commit(v);
             } catch (e) {
               setError(e instanceof Error ? e.message : String(e));
@@ -696,10 +705,14 @@ function TimeChooser({ value, change }: { value: string; change: (v: string) => 
     }
   }, [value, valid]);
   useLayoutEffect(() => {
-    for (const list of ref.current!.querySelectorAll<HTMLElement>('[role="listbox"]')) {
-      const item = list.querySelector<HTMLElement>('[tabindex="0"]');
-      if (item) list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
-    }
+    // The parent opens the modal after this child mounts. Measure once it has a layout.
+    const frame = requestAnimationFrame(() => {
+      for (const list of ref.current!.querySelectorAll<HTMLElement>('[role="listbox"]')) {
+        const item = list.querySelector<HTMLElement>('[tabindex="0"]');
+        if (item) list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
   return (
     <div className="picker-time" ref={ref}>

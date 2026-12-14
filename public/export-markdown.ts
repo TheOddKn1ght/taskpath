@@ -17,6 +17,8 @@ export function exportMarkdown(tasks: TaskInput[]) {
       lines.push(`  - Category: ${task.category === 'work' ? 'Work' : 'Personal'}`);
       if (task.tags?.length) lines.push(`  - Tags: ${escapeText(JSON.stringify(task.tags))}`);
       if (task.archivedAt) lines.push(`  - Archived: ${task.archivedAt}`);
+      if (task.schedule)
+        lines.push(`  - Schedule: ${task.schedule.start} ${task.schedule.duration}`);
       if (task.dueDate) lines.push(`  - Due: ${task.dueDate}`);
       if (task.reminderAt) lines.push(`  - Reminder: ${task.reminderAt}`);
       if (task.reminderDismissedAt)

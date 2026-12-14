@@ -59,6 +59,7 @@ export function HistoryDialog({
                   tags: task.tags,
                   category: task.category,
                   dueDate: task.dueDate,
+                  schedule: task.schedule,
                   status: 'later',
                   reminderAt: null,
                 });

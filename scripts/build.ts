@@ -64,6 +64,7 @@ export async function buildClient() {
         const css = await clientStyles(release);
         const result = await Bun.build({
           entrypoints: ['taskpath:styles'],
+          external: ['*.woff2'],
           minify: true,
           target: 'browser',
           plugins: [
@@ -107,7 +108,7 @@ export async function buildClient() {
                     ...files.filter(
                       (file) =>
                         !file.includes('/') &&
-                        ['.css', '.webmanifest', '.svg', '.png'].includes(extname(file)),
+                        ['.css', '.webmanifest', '.svg', '.png', '.woff2'].includes(extname(file)),
                     ),
                   ]),
                 }

@@ -13,7 +13,7 @@
 }
 
 .time-add-form .field {
-  flex: 1 1 220px;
+  flex: 1 1 190px;
   min-width: 0;
   max-width: 460px;
 }
@@ -51,6 +51,7 @@
 }
 
 .time-task-copy h3 {
+  margin: 0;
   font-size: 14px;
   font-weight: 550;
 }
@@ -133,7 +134,7 @@
 
 .stat-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
   gap: 10px;
 }
 
@@ -144,7 +145,7 @@
   min-width: 0;
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 
@@ -191,7 +192,7 @@
   margin: 0;
   padding: 14px 16px 12px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
 }
 

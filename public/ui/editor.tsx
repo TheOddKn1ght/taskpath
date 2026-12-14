@@ -11,6 +11,7 @@ export function Editor({
   task,
   draft,
   due: initialDue,
+  scheduledStart,
   status,
   board,
   initialTag,
@@ -24,6 +25,7 @@ export function Editor({
   task: Task | null;
   draft?: TaskDraft;
   due?: string;
+  scheduledStart?: string;
   status: Status;
   board: Board;
   initialTag: string;
@@ -42,16 +44,26 @@ export function Editor({
     [category, setCategory] = useState<Category>(
       task?.category ?? draft?.category ?? initialCategory,
     ),
+    [start, setStart] = useState(task?.schedule?.start || scheduledStart || ''),
+    [duration, setDuration] = useState(String(task?.schedule?.duration ?? 30)),
     [due, setDue] = useState(task?.dueDate || initialDue || ''),
     [reminder, setReminder] = useState(localReminderValue(task?.reminderAt || null)),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  const initial = useRef(
-    JSON.stringify({ title, notes, tags, tag, column, category, due, reminder }),
-  );
-  const dirty =
-    JSON.stringify({ title, notes, tags, tag, column, category, due, reminder }) !==
-    initial.current;
+  const serialized = JSON.stringify({
+    title,
+    notes,
+    tags,
+    tag,
+    column,
+    category,
+    due,
+    reminder,
+    start,
+    duration,
+  });
+  const initial = useRef(serialized);
+  const dirty = serialized !== initial.current;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const requestClose = () => {
     if (dirty) setConfirmDiscard(true);
@@ -159,6 +171,7 @@ export function Editor({
                 status: today && column !== 'done' ? 'today' : column,
                 category,
                 dueDate: due || null,
+                schedule: start ? { start, duration: Number(duration) } : null,
                 reminderAt: reminderAt(),
               },
             );
@@ -271,14 +284,43 @@ export function Editor({
           open={undefined}
           ref={(el) => {
             if (el && !el.dataset.initialized) {
-              el.open = !!(task?.dueDate || task?.reminderAt || initialDue);
+              el.open = !!(task?.dueDate || task?.reminderAt || initialDue || start);
               el.dataset.initialized = 'true';
             }
           }}
         >
           <summary>
-            Date &amp; reminder <span>optional</span>
+            Schedule, date &amp; reminder <span>optional</span>
           </summary>
+          <div className="field-row schedule-fields">
+            <label className="field">
+              Scheduled start ({board.timezone})
+              <DatePicker
+                timed
+                workspace={board}
+                value={start}
+                defaultDate={(due || board.day) + 'T09:00'}
+                onChange={setStart}
+              />
+            </label>
+            <label className="field">
+              Duration (minutes)
+              <input
+                type="number"
+                min="1"
+                max="1440"
+                required={!!start}
+                disabled={!start}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+              />
+            </label>
+          </div>
+          {start && (
+            <button type="button" className="subtle-button" onClick={() => setStart('')}>
+              Remove schedule
+            </button>
+          )}
           <div className="field-row schedule-date-row">
             <div className="field">
               <label className="schedule-date-toggle">
@@ -311,6 +353,7 @@ export function Editor({
             type="button"
             className="subtle-button"
             onClick={() => {
+              setStart('');
               setDue('');
               setReminder('');
             }}

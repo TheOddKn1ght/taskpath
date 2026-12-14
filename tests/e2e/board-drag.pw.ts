@@ -165,3 +165,29 @@ test('touch handle scrolls the board under a held finger and cancels cleanly', a
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrollBefore);
   await expect(page.locator('.task-card.dragging')).toHaveCount(0);
 });
+
+test('only finishing the full day celebrates and reduced motion keeps the message', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openBoard(page);
+  const today = page.locator('.column.today');
+  await addTasks(today, ['First', 'Last']);
+  await page.keyboard.press('Escape');
+  const message = page.getByText('All done for today!');
+  await page.getByRole('button', { name: 'Complete First', exact: true }).click();
+  await expect(today.locator('.task-title')).toHaveCount(1);
+  await expect(message).toHaveCount(0);
+  await page.getByRole('button', { name: 'Complete Last', exact: true }).click();
+  await expect(message).toBeVisible();
+  const particles = page.locator('.confetti');
+  await expect
+    .poll(() => particles.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBeGreaterThan(0);
+  await expect(message).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Reopen Last', exact: true }).click();
+  await page.getByRole('button', { name: 'Complete Last', exact: true }).click();
+  await expect(message).toBeVisible();
+  expect(await particles.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});

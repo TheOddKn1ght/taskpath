@@ -29,6 +29,8 @@ export function importTaskKey(task: TaskInput) {
     task.notes || '',
     task.category || 'personal',
     task.status || 'later',
+    task.schedule?.start,
+    task.schedule?.duration,
     task.dueDate || null,
     task.reminderAt || null,
     Boolean(task.reminderDismissedAt),

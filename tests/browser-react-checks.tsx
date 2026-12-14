@@ -234,7 +234,7 @@ try {
       ? boxes.every(
           (b, i) => Math.abs(b.left - boxes[0].left) < 1 && (!i || b.top > boxes[i - 1].top),
         )
-      : innerWidth <= 800
+      : innerWidth <= 1100
         ? Math.abs(boxes[0].top - boxes[1].top) < 1 && boxes[2].top > boxes[0].top
         : boxes.every((b, i) => !i || b.left > boxes[i - 1].left),
     'board responsive column order at ' +
@@ -818,6 +818,8 @@ try {
   click('[data-view="calendar"]');
   assert(String(location.hash) === '#calendar', 'Calendar navigation writes fragment');
   await until(() => document.querySelector('#calendar-view'), 'calendar view');
+  assert(document.querySelectorAll('.week-track').length === 7, 'defaults to seven day week');
+  textButton('Month', node('#calendar-view'));
   const today = getSnapshot().board!.day;
   assert(
     node('.month-cell.is-today .month-day').getAttribute('aria-current') === 'date',

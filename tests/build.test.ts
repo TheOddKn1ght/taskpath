@@ -90,7 +90,7 @@ test.skipIf(!hasBuild)(
         expect(await head.text()).toBe('');
       }
       for (const name of files.filter((name) =>
-        /\.(js|css|html|webmanifest|png|svg)$/.test(name),
+        /\.(js|css|html|webmanifest|png|svg|woff2)$/.test(name),
       )) {
         const path =
           name === 'index.html'
@@ -225,6 +225,8 @@ test.skipIf(!hasBuild)(
       expect(cached.sort()).toEqual(fetched.sort());
       expect(cached).toContain('/offline-shell');
       expect(cached).toContain(prefix + 'style.css');
+      for (const weight of [400, 700])
+        expect(cached).toContain(prefix + 'comic-neue-' + weight + '.woff2');
       expect(cached.some((path) => path.includes('/themes/'))).toBe(false);
       const themeFetch = async (path: string) => {
         let response: Promise<Response> | undefined;

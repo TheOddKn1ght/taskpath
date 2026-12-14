@@ -23,4 +23,6 @@ Read [src/md/README.md](src/md/README.md) first, then the intent files relevant 
 
 Use Bun (see `package.json` for the required version and commands). Preserve the existing encrypted protocol, account isolation, and unsynced local data when changing persistence or synchronization. Read the relevant intent before changing these boundaries.
 
+After finishing code edits, run `bun fmt` on the changed files before running the validation checks.
+
 Choose checks that cover the change. For code changes, run `bun run format:check`, `bun run typecheck`, and relevant Bun tests (`bun test tests/<name>.test.ts`). Run `bun run build` for client or build changes. Use `bun run test:browser` for browser interactions, service-worker behavior, or offline flows; see `playwright.config.ts` for harness configuration. Report checks run and any limits. For documentation-only changes, check links and the file index; code tests are not required.
