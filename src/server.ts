@@ -3,9 +3,15 @@ import { assetEncoding, compressAsset } from './asset-encoding';
 import { clientAsset } from './client-assets';
 import type { Server } from 'bun';
 import { Realtime, type RealtimeData } from './realtime';
+import { existsSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
-import { SOURCE_DIRECTORY, sourceRelease, releaseForDirectory } from './client-release';
+import {
+  BUILD_MANIFEST,
+  SOURCE_DIRECTORY,
+  sourceRelease,
+  releaseForDirectory,
+} from './client-release';
 import { AuthManager } from './auth';
 import { InputError, Store, object } from './store';
 import { PushService } from './push';
@@ -108,15 +114,18 @@ for (const theme of [
   }
 }
 
+// Bun's bundled JIT puts public/ beside the entry point. AOT preserves the source tree.
+const builtDirectory =
+  Bun.isStandaloneExecutable && existsSync(resolve(import.meta.dir, 'public', BUILD_MANIFEST))
+    ? resolve(import.meta.dir, 'public')
+    : resolve(import.meta.dir, '../dist/public');
+
 export function createHandler(
   store: Store,
   auth = new AuthManager(store.db),
   publicOrigin?: string,
   realtime?: Realtime,
-  assetDirectory = resolve(
-    import.meta.dir,
-    process.env.NODE_ENV === 'production' ? '../dist/public' : '../public',
-  ),
+  assetDirectory = process.env.NODE_ENV === 'production' ? builtDirectory : SOURCE_DIRECTORY,
   push = new PushService(store),
   quota = fileQuota(process.env.TASKPATH_FILE_QUOTA_MB),
   trustProxy = process.env.TASKPATH_TRUST_PROXY === '1',
@@ -480,7 +489,7 @@ export function createHandler(
 if (import.meta.main) {
   const quota = fileQuota(process.env.TASKPATH_FILE_QUOTA_MB);
   if (process.env.NODE_ENV === 'production') {
-    releaseForDirectory(resolve(import.meta.dir, '../dist/public'));
+    releaseForDirectory(builtDirectory);
   }
   if (
     process.env.TASKPATH_PASSWORD ||

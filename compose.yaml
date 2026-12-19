@@ -1,7 +1,8 @@
 services:
   taskpath:
     build: .
-    command: ['bun', 'run', '${TASKPATH_START_SCRIPT:-start}']
+    # The Bun image runs executable paths directly and resolves named scripts through Bun.
+    command: ['${TASKPATH_START_SCRIPT:-/app/dist/taskpath}']
     ports:
       - '127.0.0.1:${PORT:-3000}:3000'
     environment:

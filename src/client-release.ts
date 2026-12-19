@@ -38,6 +38,7 @@ export function sourceRelease(
   mode: 'source' | 'built' = 'source',
   projectRoot = root,
 ): ClientRelease {
+  if (Bun.isStandaloneExecutable) throw new Error('Standalone servers require a built client.');
   const directory = resolve(projectRoot, 'public');
   const sources = new Map<string, Uint8Array>();
   for (const name of new Bun.Glob('**/*').scanSync({ cwd: directory, onlyFiles: true })) {

@@ -4,7 +4,7 @@ This guide deploys an invite-only Taskpath installation with private per-user va
 
 **Already running the multi-user version?** Follow [Update Taskpath](#10-update-taskpath), then [Enable background reminders](#enable-background-reminders). Keep your existing `.env`, accounts, and volume. The picker update (`accounts-v16`) preserves the database and encrypted browser storage; it does not require a new vault, password, or migration command. Only older plaintext/single-owner installations need the separate fresh-start procedure.
 
-The image uses Bun **1.4.5** on Debian slim (`oven/bun:1.4.5-slim`) for both build and runtime stages. It uses glibc and runs as the non-root `bun` user (UID/GID 1000). Docker installs the versions in `bun.lock`, including React, Drizzle ORM and `web-push`, and minifies the client during the image build. You do not need Bun or `node_modules` on the VPS host. The Drizzle refactor uses the same multi-user SQLite database; no migration command, new volume, or account setup is needed.
+The image uses Bun **1.5.0** on Debian slim (`oven/bun:1.5.0-slim`) for both build and runtime stages. It uses glibc and runs as the non-root `bun` user (UID/GID 1000). Docker installs dependencies from `bun.lock`, builds the client and embeds it in the native Linux server at `/app/dist/taskpath`. Docker and Compose run this ahead-of-time (AOT) build by default. The image retains Bun for admin commands and source startup modes. The database, volume and account setup stay the same.
 
 You need:
 
@@ -135,7 +135,9 @@ TASKPATH_SESSION_DAYS=30
 # TASKPATH_PUSH_SUBJECT=mailto:admin@example.com
 ```
 
-Remove legacy `TASKPATH_USERNAME`, `TASKPATH_PASSWORD`, and `TASKPATH_PASSWORD_HASH` values. Passwords are chosen only in the browser; there is no password-hash command. Optional `TASKPATH_START_SCRIPT=start:smol` enables Bun's lower-memory mode. Leave `HOST` and `DATABASE_PATH` at the container defaults.
+Remove legacy `TASKPATH_USERNAME`, `TASKPATH_PASSWORD`, and `TASKPATH_PASSWORD_HASH` values. Passwords are chosen only in the browser. Leave `HOST` and `DATABASE_PATH` at the container defaults.
+
+Leave `TASKPATH_START_SCRIPT` unset for AOT. To run from source, set it to `start` or `start:smol` and recreate the container with `sudo docker compose up -d --force-recreate`. Existing explicit overrides still apply.
 
 Set `TASKPATH_TRUST_PROXY=1` only when the application is reachable exclusively through a trusted proxy that overwrites `X-Real-IP`, as in the Nginx template. Without this setting, sign-in throttling uses the socket peer, so clients behind the same proxy share a limit.
 
@@ -329,7 +331,7 @@ Continue only if the image build succeeds. The named volume survives image repla
 7. With changes synchronized on all devices before upgrading, on **every device**, open Taskpath online so it can download the new PWA shell, close all Taskpath tabs and installed-app windows, then reopen and unlock. Keep browser storage intact. The worker waits for old windows to close before activating; refreshing one tab may not be enough.
 8. Enable background reminders on each desired device using the section below. Confirm a test notification arrives with the app closed.
 
-For a local checkout with Bun 1.4.5, the same dependency/build/test sequence used by CI is:
+For a local checkout with Bun 1.5.0, use the same dependency and client build steps as CI:
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts
@@ -339,6 +341,8 @@ bun test
 ```
 
 The build belongs in `dist/public`. `bun run start` and `bun run start:smol` serve it; `bun run dev` serves readable sources and is not the production command. If you already manage a non-Docker Bun service, run the sequence above in its release directory before restarting that service with the same database and environment.
+
+To build the same kind of native server locally, run `bun run build:aot` with Bun 1.5 or later. See [running and benchmarking the native server](docs/server-aot.md) for platform requirements, configuration and measured tradeoffs.
 
 ### Start fresh from a plaintext or single-owner release
 
@@ -547,6 +551,11 @@ Updates remain manual until enabled. Inspect scheduled runs with
 `journalctl -u taskpath-update.service`. Following an interrupted operation, use
 `recover`; if startup still fails, inspect logs and correct the failure before
 retrying. No automatic database downgrade is attempted after the switch.
+
+Managed updates preserve the adopted startup command. If the saved command is
+`["bun", "run", "start"]`, the server will keep running from source. To select AOT
+for the next compatible release, set `command` to `["/app/dist/taskpath"]` in
+`/opt/taskpath-updater/settings.json`.
 
 The root-only `/opt/taskpath-updater/settings.json` captures the running
 container's environment (including secrets), startup command, user and port.

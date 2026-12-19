@@ -2,7 +2,7 @@ import { clientStyles } from './client-styles';
 import { realpathSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { sourceRelease, stampRelease, type ClientRelease } from './client-release';
-const transpiler = new Bun.Transpiler({ loader: 'ts', target: 'browser' });
+let transpiler: Bun.Transpiler | undefined;
 const bundles = new Map<string, Promise<string>>();
 export async function bundleClient(entry: string, release: ClientRelease, minify = false) {
   const result = await Bun.build({
@@ -53,6 +53,8 @@ export async function clientAsset(
     if (!bytes) throw new Error('Asset missing from build manifest.');
     return new Uint8Array(bytes);
   }
+  if (Bun.isStandaloneExecutable) throw new Error('Expected an embedded client asset.');
+  transpiler ??= new Bun.Transpiler({ loader: 'ts', target: 'browser' });
   if (name === 'style.css' && release.sources && resolve(directory) === release.directory)
     return stampRelease(await clientStyles(release), release);
   const sourceName =

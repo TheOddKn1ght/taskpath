@@ -10,6 +10,10 @@ The browser harness must reject source fixtures whose fingerprint differs from t
 
 Docker build and runtime stages use the official Debian slim Bun image, pinned to the same Bun version. Prefer its glibc runtime over Alpine's musl despite the larger image. Install dependencies inside each stage from the frozen lockfile so native packages match the target platform. Run the build and server as the existing `bun` user (UID/GID 1000) and keep `/app/data` writable for existing volumes. The image runs the application without an SSH daemon. Backup helper containers use Debian slim as well.
 
+Docker and Compose default to the native server. Compile it inside the target Linux image because Bun's ahead-of-time compiler is platform-specific. Embed the freshly built client and its manifest as one release and validate them before opening SQLite. Keep configuration and writable data outside the executable.
+
+AOT reduces memory use in the [local benchmark](../../../docs/server-aot.md) at the cost of sync throughput. Keep source and `--smol` startup modes available for explicit overrides and managed deployments that preserve an existing command. Retain Bun and production dependencies for those modes, administration and backup checks. Local `bun run start` continues to run from source.
+
 Worker updates must protect active sessions and pending offline work. The worker does not use `skipWaiting`. Cache cleanup completes during activation; a ready worker alone does not prove that old caches are gone.
 
 Key sources: `scripts/build.ts`, `src/client-release.ts`, `src/client-assets.ts`, and `public/sw.ts`. See `tests/client-release.test.ts`, `tests/build.test.ts`, and the [release regression record](../../../docs/client-release-regression.md).
