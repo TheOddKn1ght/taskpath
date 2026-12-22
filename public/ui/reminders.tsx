@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { snoozeOptions } from '../snooze.js';
 import type { Task } from '../types.js';
 import { Icon } from './icons';
-import { dateLabel } from './board';
+import { dateLabel } from '../dates.js';
 import { ActionMenu } from './action-menu';
 export function ReminderPanel({
   tasks,

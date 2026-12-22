@@ -1,19 +1,48 @@
-import type { ReactNode } from 'react';
-import type { Board, Route } from '../types.js';
-import type { TaskSelection } from '../search.js';
-import { deadlineCounts } from '../stats.js';
-import { Icon } from './icons';
-import { BrandMark } from './brand';
-import { Select } from './pickers';
-import { navigate } from './store';
-import { WorkspaceMenu, type WorkspaceOption } from './workspace-menu';
+import { availableTags } from '../../tags.js';
+import { GREETINGS } from './greetings';
+import { useRef, type ReactNode } from 'react';
+import type { Board, Route } from '../../types.js';
+import type { TaskSelection } from '../../search.js';
+import { deadlineCounts } from '../../stats.js';
+import { Icon } from '../icons';
+import { BrandMark } from '../brand';
+import { Select } from '../pickers';
+import { navigate } from '../store';
+import { WorkspaceMenu, type WorkspaceOption } from './menu';
+
+function weekLabel(week: string) {
+  const start = new Date(week + 'T12:00:00Z'),
+    end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  const format = (d: Date) =>
+    d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+  return `${format(start)} – ${format(end)}`;
+}
+
+function useGreeting(nickname?: string) {
+  const greeting = useRef<{ period: string; phrase: string } | null>(null);
+  const period = (() => {
+    const hour = new Date().getHours();
+    return hour < 6 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+  })();
+  if (!greeting.current || greeting.current.period !== period) {
+    const list = [...GREETINGS.general, ...GREETINGS[period]];
+    greeting.current = {
+      period,
+      phrase: list[Math.floor(Math.random() * list.length)],
+    };
+  }
+  return nickname ? `${greeting.current.phrase}, ${nickname}` : '';
+}
+
 export function WorkspaceHeader({
   board,
   reviewTasks,
   route,
-  tags,
-  greeting,
-  week,
   theme,
   createTask,
   options,
@@ -25,13 +54,15 @@ export function WorkspaceHeader({
   board: Board | null;
   reviewTasks: (selection: TaskSelection) => void;
   route: Route;
-  tags: string[];
-  greeting: string;
-  week: string;
   theme: () => void;
   createTask: () => void;
   options: WorkspaceOption[];
 }) {
+  const greeting = useGreeting(board?.nickname);
+  const week = board ? weekLabel(board.week) : 'This week';
+  const tags = [
+    ...new Set([...(board ? availableTags(board) : []), ...(route.tag ? [route.tag] : [])]),
+  ].sort();
   const filtered = !!route.tag || route.category !== 'all';
   const { overdue, dueToday } =
     board && route.view === 'board' && !route.focus

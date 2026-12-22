@@ -1,5 +1,9 @@
 # Workspace presentation
 
+Keep the locked page and unlocked workspace separate. Group board interactions, picker controls and workspace coordination by feature under `public/ui/`. Keep quick-entry drafts above the view switcher so they survive navigation. Share one active picker panel across the workspace. Locking must clear both and remove the workspace's task tools, event listeners and notifications.
+
+Start at the [app shell](../../../public/ui/app.tsx) for authentication and the [workspace](../../../public/ui/workspace/index.tsx) for view and dialog selection. The [board](../../../public/ui/board/index.tsx) groups visible tasks into columns. The [picker entry point](../../../public/ui/pickers/index.ts) lists the controls backed by the shared dialog.
+
 The workspace should stay quiet and readable across the existing themes. Use theme tokens for surfaces, borders, shadows, and interaction states; avoid new fixed colors or external font dependencies.
 
 Scale corners with the surface. Use 8–10px for fields and buttons, 12px for compact cards, 16px for panels and 24px for dialogs. Keep board cards flat at rest and reserve soft elevation for hover on pointer devices and floating menus. Pair a tinted fill with an inset outline for selected segments so selection stays visible without changing layout. Keep compact task spacing and use the active theme's colors for these states.

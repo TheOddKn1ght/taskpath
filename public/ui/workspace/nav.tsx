@@ -1,7 +1,7 @@
-import { workspaceViews as views } from '../router.js';
-import type { Route } from '../types.js';
-import { Icon } from './icons';
-import { navigate } from './store';
+import { workspaceViews as views } from '../../router.js';
+import type { Route } from '../../types.js';
+import { Icon } from '../icons';
+import { navigate } from '../store';
 export function WorkspaceNav({
   collapsed,
   running,

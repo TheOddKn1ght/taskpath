@@ -1,7 +1,7 @@
 import type { Task } from '../types.js';
 import { Dialog } from './dialog';
 import { columns } from './store';
-import { dateLabel } from './board';
+import { dateLabel } from '../dates.js';
 import { formatTrackedTime } from '../time-tracking.js';
 export function ArchiveDetails({
   task,

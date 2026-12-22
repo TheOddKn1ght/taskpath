@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { offlineRequest } from '../offline.js';
 import { mutate, message, columns } from './store';
 import { Dialog } from './dialog';
-import { dateLabel } from './board';
+import { dateLabel } from '../dates.js';
 import type { Task } from '../types.js';
 export function ImportDialog({
   close,

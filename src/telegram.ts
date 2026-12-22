@@ -7,64 +7,28 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshotDatabase } from './db/backup';
-import { AuthManager } from './auth';
+import type { AuthManager } from './auth';
 import { invitationURL } from './admin';
 import { InputError } from './store';
 import { validUserId } from '../public/crypto';
+import {
+  AdminScreens,
+  disablePrompt,
+  customAmount,
+  helpScreen,
+  html,
+  invitationReceipt,
+  navigation,
+  receiptButtons,
+  type Filter,
+  type LimitPrompt,
+  type Reply,
+} from './telegram-screens';
 
 export const TELEGRAM_ADMIN_VERSION = 1;
 export const TELEGRAM_BACKUP_MAX_BYTES = 50_000_000;
 export type TelegramConfig = { token: string; adminId: number; origin: string };
-type ButtonStyle = 'primary' | 'success' | 'danger';
-type Button = { text: string; style?: ButtonStyle } & (
-  { callback_data: string } | { copy_text: { text: string } }
-);
-const button = (text: string, callback_data: string, style?: ButtonStyle): Button => ({
-  text,
-  callback_data,
-  style,
-});
-const presetAmounts = ['0', '10', '50', '100', '500', '1000'];
-const filters = ['all', 'active', 'pending', 'disabled'] as const;
-type Filter = (typeof filters)[number];
-const labels = { all: 'All', active: 'Active', pending: 'Pending', disabled: 'Disabled' };
-const filterSuffix = (filter: Filter) => (filter === 'all' ? '' : '|' + filter);
-const html = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-function dateTime(ms: number) {
-  const fallback = new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
-  return `<tg-time unix="${Math.floor(ms / 1000)}" format="Dt">${fallback}</tg-time>`;
-}
-type Account = ReturnType<AuthManager['list']>[number];
-function accountStatus(account: Account, now: number) {
-  if (account.status === 'active') return '🟢 Active';
-  if (account.status === 'disabled') return '⛔ Disabled';
-  if (!account.expiresAt) return '⚪ Invite revoked';
-  if (account.expiresAt <= now) return '⌛ Invite expired';
-  return '🟡 Invited';
-}
 
-type LimitPrompt = { action: 'quota' | 'filelimit'; userId: string; filter: Filter };
-type Reply = {
-  text: string;
-  buttons?: Button[][];
-  confirmation?: string;
-  backup?: boolean;
-  prompt?: LimitPrompt;
-};
-function customAmount(prompt: LimitPrompt, error?: string): Reply {
-  const title = prompt.action === 'quota' ? 'Custom file quota' : 'Custom file size limit';
-  return {
-    prompt,
-    text: [
-      `<b>${title}</b>\n<code>${prompt.userId}</code>`,
-      error
-        ? html(error)
-        : 'Reply with a whole number of MB' + (prompt.action === 'filelimit' ? ' (0–1,000).' : '.'),
-      'Zero pauses new uploads.',
-    ].join('\n\n'),
-  };
-}
 type Message = {
   message_id: number;
   chat: { id: number; type: string };
@@ -113,6 +77,9 @@ export class TelegramAdmin {
   private confirmations = new Map<string, Confirmation>();
   private limitPrompt?: LimitPrompt & { messageId: number };
   private key: string;
+  private files: FileRepository;
+  private screens: AdminScreens;
+
   constructor(
     private db: Database,
     private auth: AuthManager,
@@ -120,10 +87,13 @@ export class TelegramAdmin {
     private request: typeof fetch = fetch,
     private now = () => Date.now(),
     private report = (message: string) => console.error(message),
-    private defaultQuota = fileQuota(process.env.TASKPATH_FILE_QUOTA_MB),
+    defaultQuota = fileQuota(process.env.TASKPATH_FILE_QUOTA_MB),
   ) {
     this.key = `telegram-offset:${config.token.split(':')[0]}`;
+    this.files = new FileRepository(connect(db), defaultQuota);
+    this.screens = new AdminScreens(auth, this.files, now);
   }
+
   private offset() {
     return Number(
       this.db
@@ -131,6 +101,7 @@ export class TelegramAdmin {
         .get(this.key)?.value || 0,
     );
   }
+
   private async api(method: string, body: object | FormData): Promise<any> {
     let response: Response;
     try {
@@ -162,107 +133,14 @@ export class TelegramAdmin {
     }
     return data.result;
   }
-  private menu(): Reply {
-    const counts = { active: 0, pending: 0, disabled: 0 };
-    const rows = this.auth.list();
-    for (const row of rows) counts[row.status]++;
-    const summary = rows.length
-      ? `<b>${rows.length}</b> ${rows.length === 1 ? 'account' : 'accounts'}\n🟢 ${counts.active} active  ·  🟡 ${counts.pending} pending  ·  ⛔ ${counts.disabled} disabled`
-      : 'Invite someone to create the first account.';
-    return {
-      text: `<b>Taskpath admin</b>\n\n${summary}`,
-      buttons: [
-        [button('Invite', 'invite', 'success'), button('Accounts', 'list:0', 'primary')],
-        [button('Database backup', 'backup'), button('Help', 'help')],
-      ],
-    };
+
+  private setLimit(prompt: LimitPrompt, value: string): Reply {
+    const { action, userId } = prompt;
+    if (action === 'filelimit') this.files.setFileLimit(userId, value);
+    else this.files.setQuota(userId, value);
+    return this.screens.storageLimit(prompt, true);
   }
-  private navigation(list = 'list:0'): Button[][] {
-    return [[button('Accounts', list), button('Main menu', 'home')]];
-  }
-  private receiptButtons(userId?: string): Button[][] {
-    return [
-      ...(userId ? [[button('Account details', 'open:account:' + userId)]] : []),
-      [button('Accounts', 'open:list:0'), button('Main menu', 'open:home')],
-    ];
-  }
-  private account(userId: string, filter: Filter): Reply {
-    const rows = this.auth.list();
-    const row = rows.find((account) => account.userId === userId);
-    if (!row) throw new InputError('Account not found.');
-    const visible = rows.filter((r) => filter === 'all' || r.status === filter);
-    const page = Math.floor(Math.max(0, visible.indexOf(row)) / 10);
-    const suffix = filterSuffix(filter);
-    const buttons: Button[][] = [];
-    if (row.status === 'pending') {
-      const actions = [button('New setup link', `reinvite:${userId}`, 'success')];
-      if (row.expiresAt && row.expiresAt > this.now())
-        actions.push(button('Revoke invite', `revoke:${userId}`));
-      buttons.push(actions);
-    }
-    buttons.push([
-      button('File quota', `quota:${userId}${suffix}`),
-      button('File size limit', `filelimit:${userId}${suffix}`),
-    ]);
-    if (row.status !== 'disabled') buttons.push([button('Disable account', `disable:${userId}`)]);
-    buttons.push(...this.navigation(`list:${page}${suffix}`));
-    return {
-      text: [
-        `<b>Account details</b>\n${accountStatus(row, this.now())}\n<code>${userId}</code>`,
-        `Created · ${dateTime(row.createdAt)}` +
-          (row.expiresAt ? `\nInvite expiry · ${dateTime(row.expiresAt)}` : ''),
-        '<b>Storage</b>\n' + this.storage(userId).text,
-      ].join('\n\n'),
-      buttons,
-    };
-  }
-  private fileRepository() {
-    return new FileRepository(connect(this.db), this.defaultQuota);
-  }
-  private storage(userId: string) {
-    const files = this.fileRepository(),
-      quota = files.quotaInfo(userId),
-      limit = files.fileLimitInfo(userId);
-    const used = (quota.usedBytes / 1_000_000).toLocaleString('en', { maximumFractionDigits: 6 });
-    return {
-      quota,
-      limit,
-      text: `Files: ${used} / ${quota.quotaBytes / 1_000_000} MB (${quota.inherited ? 'server default' : 'custom quota'})\nPer file: ${limit.fileLimitBytes / 1_000_000} MB (${limit.inherited ? 'default' : 'custom limit'})`,
-    };
-  }
-  private quotaScreen(userId: string, perFile: boolean, filter: Filter, saved: boolean): Reply {
-    if (!this.auth.list().some((row) => row.userId === userId))
-      throw new InputError('Account not found.');
-    const action = perFile ? 'filelimit' : 'quota';
-    const { quota, limit, text } = this.storage(userId);
-    const inherited = perFile ? limit.inherited : quota.inherited;
-    const amount = String((perFile ? limit.fileLimitBytes : quota.quotaBytes) / 1_000_000);
-    const selected = inherited ? 'default' : presetAmounts.includes(amount) ? amount : 'custom';
-    const suffix = filterSuffix(filter);
-    const preset = (value: string, label: string) =>
-      button(
-        selected === value ? '✓ ' + label : label,
-        `${action}:${userId}:${value}${suffix}`,
-        selected === value ? 'primary' : undefined,
-      );
-    return {
-      text: `<b>${perFile ? 'File size limit' : 'File quota'}</b>\n<code>${userId}</code>\n\n${text}\n\n${saved ? '✓ Setting saved.\n' : ''}Zero pauses new uploads. Existing files stay available.`,
-      buttons: [
-        presetAmounts.slice(0, 3).map((v) => preset(v, v + ' MB')),
-        presetAmounts.slice(3).map((v) => preset(v, v + ' MB')),
-        [
-          preset('default', `Default · ${perFile ? '10' : this.defaultQuota / 1_000_000} MB`),
-          preset('custom', selected === 'custom' ? `Custom · ${amount} MB` : 'Custom amount…'),
-        ],
-        [button('‹ Account details', `account:${userId}${suffix}`), button('Main menu', 'home')],
-      ],
-    };
-  }
-  private setLimit({ action, userId, filter }: LimitPrompt, value: string): Reply {
-    if (action === 'filelimit') this.fileRepository().setFileLimit(userId, value);
-    else this.fileRepository().setQuota(userId, value);
-    return this.quotaScreen(userId, action === 'filelimit', filter, true);
-  }
+
   private amountReply(prompt: LimitPrompt, input: string): Reply {
     if (!/^\d+$/.test(input))
       return customAmount(prompt, 'Enter a nonnegative whole number of MB.');
@@ -273,57 +151,18 @@ export class TelegramAdmin {
       return customAmount(prompt, error.message);
     }
   }
-  private accounts(page: number, filter: Filter): Reply {
-    const rows = this.auth.list().filter((r) => filter === 'all' || r.status === filter);
-    const pages = Math.max(1, Math.ceil(rows.length / 10));
-    page = Math.min(page, pages - 1);
-    const suffix = filterSuffix(filter);
-    const buttons: Button[][] = [
-      filters.map((f) =>
-        button(
-          (f === filter ? '✓ ' : '') + labels[f],
-          'list:0' + filterSuffix(f),
-          f === filter ? 'primary' : undefined,
-        ),
-      ),
-    ];
-    for (const row of rows.slice(page * 10, page * 10 + 10)) {
-      buttons.push([
-        button(
-          `${accountStatus(row, this.now())} · …${row.userId.slice(-10)}`,
-          `account:${row.userId}${suffix}`,
-        ),
-      ]);
-    }
-    const nav: Button[] = [];
-    if (page > 0) nav.push(button('‹ Previous', `list:${page - 1}${suffix}`));
-    if (page + 1 < pages) nav.push(button('Next ›', `list:${page + 1}${suffix}`));
-    if (nav.length) buttons.push(nav);
-    buttons.push([button('Invite', 'invite', 'success'), button('Main menu', 'home')]);
-    const empty = filter === 'all' ? 'No accounts.' : `No ${filter} accounts.`;
-    const summary = rows.length
-      ? `${labels[filter]} · ${rows.length} ${rows.length === 1 ? 'account' : 'accounts'} · Page ${page + 1} of ${pages}`
-      : empty;
-    return {
-      text: `<b>Accounts</b>\n${summary}`,
-      buttons,
-    };
-  }
+
   private command(
     action: string,
     arg: string | undefined,
     messageId?: number,
     filter: Filter = 'all',
   ): Reply {
-    if (action === 'start' || action === 'home') return this.menu();
-    if (action === 'help')
-      return {
-        text: '<b>Taskpath admin · Help</b>\n\n<b>Accounts</b>\n/start — dashboard\n/list — browse accounts\n/invite — create a setup link\n\n<b>Account actions</b>\n<code>/reinvite USER_ID</code> — replace a link\n<code>/revoke USER_ID</code> — revoke a link\n<code>/disable USER_ID</code> — review and confirm\n\n<b>Storage</b>\n<code>/quota USER_ID</code> — total quota\n<code>/filelimit USER_ID</code> — per-file limit\nAppend a whole MB amount or <code>default</code> to change it.\n/backup — download the database',
-        buttons: this.navigation(),
-      };
+    if (action === 'start' || action === 'home') return this.screens.menu();
+    if (action === 'help') return helpScreen();
     if (action === 'account') {
       if (!validUserId(arg)) throw new InputError('Provide a valid USER_ID.');
-      return this.account(arg, filter);
+      return this.screens.account(arg, filter);
     }
     if (action === 'quota' || action === 'filelimit') {
       const [userId, value, ...extra] = (arg || '').split(/[:\s]+/);
@@ -335,7 +174,7 @@ export class TelegramAdmin {
         return customAmount({ action, userId, filter });
       }
       if (value !== undefined) return this.setLimit({ action, userId, filter }, value);
-      return this.quotaScreen(userId, action === 'filelimit', filter, false);
+      return this.screens.storageLimit({ action, userId, filter });
     }
     if (action === 'backup') {
       if (arg !== undefined) throw new InputError('Usage: /backup');
@@ -343,7 +182,7 @@ export class TelegramAdmin {
     }
     if (action === 'list') {
       if (arg !== undefined && !/^\d{1,8}$/.test(arg)) throw new InputError('Invalid page.');
-      return this.accounts(Number(arg || 0), filter);
+      return this.screens.accounts(Number(arg || 0), filter);
     }
     if (action === 'confirm' || action === 'cancel') {
       const pending = this.confirmations.get(arg || '');
@@ -356,11 +195,11 @@ export class TelegramAdmin {
         throw new InputError('Confirmation expired. Request the action again.');
       this.confirmations.delete(arg!);
       if (action === 'cancel')
-        return { text: 'Disable cancelled.', buttons: this.receiptButtons(pending.userId) };
+        return { text: 'Disable cancelled.', buttons: receiptButtons(pending.userId) };
       this.auth.disable(pending.userId);
       return {
         text: `<b>Account disabled</b>\n<code>${pending.userId}</code>\nSessions revoked. Encrypted data retained.`,
-        buttons: this.receiptButtons(pending.userId),
+        buttons: receiptButtons(pending.userId),
       };
     }
     if (['reinvite', 'revoke', 'disable'].includes(action) && !validUserId(arg))
@@ -370,19 +209,13 @@ export class TelegramAdmin {
       const invite =
         action === 'invite' ? this.auth.createInvitation() : this.auth.renewInvitation(arg!);
       const url = invitationURL(this.config.origin, invite.userId, invite.token);
-      const buttons = this.receiptButtons(invite.userId);
-      if (url.length <= 256)
-        buttons.unshift([{ text: 'Copy setup link', copy_text: { text: url }, style: 'primary' }]);
-      return {
-        text: `<b>Invitation ready</b>\n<code>${invite.userId}</code>\n\nShare this link with the recipient (one use, 24 hours).\n<code>${html(url)}</code>\n\nExpires · ${dateTime(invite.expiresAt)}`,
-        buttons,
-      };
+      return invitationReceipt(invite.userId, url, invite.expiresAt);
     }
     if (action === 'revoke') {
       this.auth.revokeInvitation(arg!);
       return {
         text: `<b>Invitation revoked</b>\n<code>${arg}</code>`,
-        buttons: this.receiptButtons(arg),
+        buttons: receiptButtons(arg),
       };
     }
     if (action === 'disable') {
@@ -390,19 +223,11 @@ export class TelegramAdmin {
         throw new InputError('Enabled account not found.');
       const nonce = randomBytes(12).toString('hex');
       this.confirmations.set(nonce, { userId: arg!, expires: this.now() + 300_000 });
-      return {
-        text: `<b>Disable this account?</b>\n<code>${arg}</code>\n\nAll sessions will close. Encrypted data is retained.\nConfirm within five minutes.`,
-        confirmation: nonce,
-        buttons: [
-          [
-            button('Confirm disable', `confirm:${nonce}`, 'danger'),
-            { text: 'Cancel', callback_data: `cancel:${nonce}` },
-          ],
-        ],
-      };
+      return disablePrompt(arg!, nonce);
     }
-    return this.menu();
+    return this.screens.menu();
   }
+
   async handle(update: TelegramUpdate) {
     if (!Number.isSafeInteger(update.update_id) || update.update_id < 0) return;
     const callback = update.callback_query;
@@ -449,7 +274,7 @@ export class TelegramAdmin {
               throw new InputError(
                 'That amount prompt has closed. Open the account and choose Custom amount again.',
               );
-            else reply = this.menu();
+            else reply = this.screens.menu();
           }
         } catch (error) {
           if (!(error instanceof InputError)) throw error;
@@ -488,7 +313,7 @@ export class TelegramAdmin {
         link_preview_options: { is_disabled: true },
         reply_markup: reply.prompt
           ? { force_reply: true, input_field_placeholder: 'Amount in MB' }
-          : { inline_keyboard: reply.buttons?.length ? reply.buttons : this.navigation() },
+          : { inline_keyboard: reply.buttons?.length ? reply.buttons : navigation() },
       };
       if (
         callback &&
@@ -512,6 +337,7 @@ export class TelegramAdmin {
       }
     }
   }
+
   private async sendBackup() {
     let directory: string | undefined;
     try {
@@ -521,7 +347,7 @@ export class TelegramAdmin {
       if (statSync(path).size > TELEGRAM_BACKUP_MAX_BYTES) {
         await this.api('sendMessage', {
           chat_id: this.config.adminId,
-          reply_markup: { inline_keyboard: this.receiptButtons() },
+          reply_markup: { inline_keyboard: receiptButtons() },
           text: 'Database backup exceeds the 50 MB Telegram upload limit. Use sudo taskpath backup on the VPS instead.',
         });
         return;
@@ -536,14 +362,14 @@ export class TelegramAdmin {
         'caption',
         'Full Taskpath database backup. Contains all accounts, encrypted tasks and files, sessions, and push state. Keep private. Vault passwords are still required.',
       );
-      form.set('reply_markup', JSON.stringify({ inline_keyboard: this.receiptButtons() }));
+      form.set('reply_markup', JSON.stringify({ inline_keyboard: receiptButtons() }));
       await this.api('sendDocument', form);
     } catch {
       if (!this.controller.signal.aborted) {
         this.report('Telegram database backup failed.');
         await this.api('sendMessage', {
           chat_id: this.config.adminId,
-          reply_markup: { inline_keyboard: this.receiptButtons() },
+          reply_markup: { inline_keyboard: receiptButtons() },
           text: 'Could not create or deliver the database backup. Retry /backup, or use sudo taskpath backup on the VPS.',
         });
       }
@@ -560,6 +386,7 @@ export class TelegramAdmin {
         ),
       );
   }
+
   private async run() {
     let ready = false;
     let delay = 1000;
@@ -610,6 +437,7 @@ export class TelegramAdmin {
       }
     }
   }
+
   async stop() {
     this.controller.abort();
     this.limitPrompt = undefined;

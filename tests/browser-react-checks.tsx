@@ -95,11 +95,28 @@ try {
   ]);
   workspaceBusy = () => getSnapshot().busy;
   const idle = () => until(() => !getSnapshot().busy, 'idle');
+  const tools = new Set<string>();
+  let registrations = 0;
+  Object.defineProperty(document, 'modelContext', {
+    value: {
+      registerTool({ name }: WebMCPTool) {
+        registrations++;
+        tools.add(name);
+      },
+      unregisterTool(name: string) {
+        tools.delete(name);
+      },
+    },
+  });
+  const hasWorkspaceTools = (unlocks: number) =>
+    registrations === unlocks * 3 &&
+    [...tools].sort().join() === 'create_task,list_tasks,move_task';
   const cleanup = startRuntime(flushSync),
     root = createRoot(node('#root'));
   flushSync(() => root.render(<App />));
   await initializeAuth();
   await until(() => document.querySelector('#unlock-form'), 'setup');
+  assert(!tools.size, 'WebMCP tools are unavailable before unlock');
   assert(
     node('#unlock-title').textContent === 'Your private vault',
     'invitation opens React setup',
@@ -118,6 +135,7 @@ try {
   );
   assert(!!(await rememberedKey()), 'setup can remember a non-extractable device key');
   assert(document.querySelectorAll('#root #main').length === 1, 'one React workspace mounts');
+  assert(hasWorkspaceTools(1), 'unlock registers each WebMCP task tool once');
   click('.app-menu');
   const workspaceTrigger = node('.app-menu'),
     workspacePopup = node('.app-menu-popover');
@@ -1213,6 +1231,7 @@ try {
   click('#new-task');
   input('#task-title', 'LOCK_PRIVATE_DRAFT');
   flushSync(() => clearMemory());
+  assert(!tools.size, 'locking immediately removes all WebMCP task tools');
   assert(
     !document.body.textContent?.includes('LOCK_PRIVATE_DRAFT') &&
       !document.querySelector('#main') &&
@@ -1223,6 +1242,7 @@ try {
   window.dispatchEvent(new Event('taskpath-unlocked'));
   await until(() => document.querySelector('#main'), 'remembered UI');
   await until(() => getSnapshot().board, 'board after remembered unlock');
+  assert(hasWorkspaceTools(2), 'remembered unlock registers each WebMCP task tool once again');
   assert(!document.querySelector('.quick-add input'), 'lock clears inline quick-add drafts');
   click('#open-search');
   await until(() => document.querySelector('#search'), 'search opens after unlock');

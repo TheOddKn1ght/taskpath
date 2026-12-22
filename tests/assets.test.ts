@@ -13,8 +13,6 @@ test('public shells use versioned assets and every service-worker shell resource
       html = await shell!.text();
     expect(html).toContain('vault-locked');
     expect(html).not.toContain('__TASKPATH_RELEASE__');
-    expect((await get('/assets/accounts-v18/app.js'))!.status).not.toBe(200);
-    expect((await get('/assets/__TASKPATH_RELEASE__/app.js'))!.status).not.toBe(200);
     expect(shell!.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
     const urls = [...html.matchAll(/(?:src|href)="(\/[^"#]+)"/g)]
       .map((m) => m[1])
@@ -86,14 +84,6 @@ test('public shells use versioned assets and every service-worker shell resource
       ).toBeGreaterThan(100);
       expect(await (await get(base + 'favicon.svg'))!.text()).toContain('<svg');
     }
-    for (const path of [
-      '/app.js',
-      '/app.ts',
-      '/assets/' + ASSET_VERSION + '/app.ts',
-      '/assets/' + ASSET_VERSION + '/types.d.ts',
-      '/src/server.ts',
-    ])
-      expect((await get(path))!.status).not.toBe(200);
     const script = await (await get(`/assets/${ASSET_VERSION}/app.js`))!.text();
     expect(() => new Bun.Transpiler({ loader: 'js' }).scan(script)).not.toThrow();
     expect(script).not.toContain('import type');
@@ -109,8 +99,49 @@ test('public shells use versioned assets and every service-worker shell resource
   }
 });
 
-test('every client module in public/ has a server route', async () => {
-  // Routes are an explicit allowlist in src/server.ts; a new module must be added there.
+test('GET and HEAD expose only the current release and allowlisted public paths', async () => {
+  const store = new Store();
+  try {
+    const handle = createHandler(store);
+    const request = (path: string, method: string) =>
+      handle(new Request('http://localhost' + path, { method }));
+    const base = `/assets/${ASSET_VERSION}/`;
+    for (const path of [
+      '/',
+      '/login',
+      '/offline-shell',
+      '/login-shell',
+      '/sw.js',
+      base + 'theme.js',
+    ]) {
+      const get = (await request(path, 'GET'))!;
+      const head = (await request(path, 'HEAD'))!;
+      expect(get.status, path).toBe(200);
+      expect(head.status, path).toBe(get.status);
+      expect(head.headers.get('content-type')).toBe(get.headers.get('content-type'));
+      expect(head.headers.get('cache-control')).toBe(get.headers.get('cache-control'));
+      expect(await head.text()).toBe('');
+    }
+    for (const path of [
+      '/app.js',
+      '/app.ts',
+      '/assets/accounts-v18/app.js',
+      '/assets/__TASKPATH_RELEASE__/app.js',
+      base + 'app.ts',
+      base + 'types.d.ts',
+      base + 'ui/app.js',
+      base + 'vendor/marked.LICENSE.md',
+      '/src/server.ts',
+    ])
+      for (const method of ['GET', 'HEAD'])
+        expect((await request(path, method))!.status, method + ' ' + path).toBe(401);
+  } finally {
+    store.close();
+  }
+});
+
+test('every top-level client module has a development route', async () => {
+  // Keep the explicit allowlist in src/http/assets.ts in sync with public/ modules.
   const modules = [...new Bun.Glob('*.ts').scanSync({ cwd: 'public' })].filter(
     (name) => !name.endsWith('.d.ts'),
   );

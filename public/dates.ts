@@ -32,3 +32,14 @@ export function dueLabel(dueDate: string, today: string) {
   });
   return `${delta < 0 ? 'Overdue · ' : ''}${date}`;
 }
+
+export const dateLabel = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        ...(new Date(iso).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+      })
+    : '';
