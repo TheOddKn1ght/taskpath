@@ -231,24 +231,32 @@ test('offline completion can be undone from Today focus without disturbing text 
     await expect(input).toHaveValue('');
   }
   const titleButtons = today.locator('.task-title');
-  await today.getByRole('button', { name: 'Complete Reply', exact: true }).press('Space');
+  const complete = (title: string) =>
+    today.getByRole('button', { name: 'Complete ' + title, exact: true });
+  const toast = page.locator('#toast-message');
+  await complete('Reply').press('Space');
   await expect(titleButtons).toHaveText(['Read', 'Review']);
-  await expect(today.getByRole('button', { name: 'Complete Review', exact: true })).toBeFocused();
+  await expect(complete('Review')).toBeFocused();
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Control+z');
   await expect(titleButtons).toHaveText(['Read', 'Reply', 'Review']);
-  await today.getByRole('button', { name: 'Complete Read', exact: true }).click();
+  await expect(toast).toHaveText('Back in Today.');
+  await complete('Read').click();
   await expect(titleButtons).toHaveText(['Reply', 'Review']);
+  await expect(undo).toBeVisible();
   await input.press('Control+z');
   await expect(undo).toBeVisible();
   await undo.click();
   await expect(titleButtons).toHaveText(['Read', 'Reply', 'Review']);
+  await expect(toast).toHaveText('Back in Today.');
   await expect(page.locator('#save-status')).toContainText('7 changes saved');
+  // A card can disappear before its save finishes. Follow the focus moved by the board.
+  await complete('Read').focus();
   for (const title of ['Read', 'Reply', 'Review']) {
-    const complete = today.getByRole('button', { name: 'Complete ' + title, exact: true });
-    await complete.press('Space');
-    await expect(complete).toHaveCount(0);
+    await expect(complete(title)).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(complete(title)).toHaveCount(0);
   }
   await expect(today).toBeFocused();
   await expect(page.locator('.day-complete')).toContainText('All done for today!');
