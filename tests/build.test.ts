@@ -179,7 +179,8 @@ test.skipIf(!hasBuild)(
     const fetched: string[] = [],
       cached: string[] = [];
     const responses = new Map<string, Response>();
-    let offline = false;
+    let offline = false,
+      failedStatus = 0;
     const store = new Store();
     try {
       const handler = createHandler(store, undefined, undefined, undefined, built);
@@ -206,6 +207,7 @@ test.skipIf(!hasBuild)(
         },
         fetch: async (input: string | { url: string }) => {
           if (offline) throw new TypeError('Offline');
+          if (failedStatus) return new Response('Temporary failure', { status: failedStatus });
           const path = typeof input === 'string' ? input : new URL(input.url).pathname;
           fetched.push(path);
           return handler(new Request('http://localhost' + path));
@@ -228,22 +230,23 @@ test.skipIf(!hasBuild)(
       for (const weight of [400, 700])
         expect(cached).toContain(prefix + 'comic-neue-' + weight + '.woff2');
       expect(cached.some((path) => path.includes('/themes/'))).toBe(false);
-      const themeFetch = async (path: string) => {
+      const workerFetch = async (path: string, mode: RequestMode = 'cors') => {
         let response: Promise<Response> | undefined;
         handlers.get('fetch')!({
-          request: { url: 'http://localhost' + path, method: 'GET', mode: 'cors' },
+          request: { url: 'http://localhost' + path, method: 'GET', mode },
           waitUntil() {},
           respondWith(promise) {
             response = promise;
           },
         });
+        expect(response).toBeDefined();
         return (await response!)!;
       };
       const visited = prefix + 'themes/midnight/favicon.svg';
-      const themed = await (await themeFetch(visited)).text();
+      const themed = await (await workerFetch(visited)).text();
       expect(cached).toContain(visited);
       offline = true;
-      expect(await (await themeFetch(visited)).text()).toBe(themed);
+      expect(await (await workerFetch(visited)).text()).toBe(themed);
       for (const asset of [
         'manifest.webmanifest',
         'favicon.svg',
@@ -252,7 +255,7 @@ test.skipIf(!hasBuild)(
         'apple-touch-icon.png',
       ]) {
         const path = prefix + 'themes/ice/' + asset;
-        const fallback = await themeFetch(path);
+        const fallback = await workerFetch(path);
         expect(Buffer.from(await fallback.arrayBuffer())).toEqual(
           Buffer.from(await Bun.file(resolve(built, asset)).arrayBuffer()),
         );
@@ -264,25 +267,24 @@ test.skipIf(!hasBuild)(
         expect(cached).toContain(url);
       offline = true;
       for (const path of ['/', '/login', prefix + 'app.js', prefix + 'theme.js']) {
-        let response: Promise<Response> | undefined;
-        handlers.get('fetch')!({
-          request: {
-            url: 'http://localhost' + path,
-            method: 'GET',
-            mode: path.endsWith('.js') ? 'cors' : 'navigate',
-          },
-          waitUntil() {},
-          respondWith(promise) {
-            response = promise;
-          },
-        });
-        expect(response).toBeDefined();
-        expect(await (await response!).text()).toBe(
+        const response = await workerFetch(path, path.endsWith('.js') ? 'cors' : 'navigate');
+        expect(await response.text()).toBe(
           path.endsWith('.js')
             ? await Bun.file(resolve(built, path.slice(prefix.length))).text()
             : shell,
         );
       }
+      offline = false;
+      for (const status of [502, 503, 504]) {
+        failedStatus = status;
+        for (const path of ['/', '/login'])
+          expect(await (await workerFetch(path, 'navigate')).text()).toBe(shell);
+      }
+      failedStatus = 403;
+      expect((await workerFetch('/', 'navigate')).status).toBe(403);
+      responses.delete('/offline-shell');
+      failedStatus = 503;
+      expect((await workerFetch('/', 'navigate')).status).toBe(503);
     } finally {
       store.close();
     }

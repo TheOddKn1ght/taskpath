@@ -84,6 +84,19 @@ export function scheduleSegment(day: string, { start, duration }: NonNullable<Ta
   const from = minutes(start.slice(11)) - (start.startsWith(day) ? 0 : 1440);
   return { start: Math.max(0, from), end: Math.min(1440, from + duration) };
 }
+export function dayAgenda(day: string, entries: CalendarEntry[], timezone: string) {
+  return entries
+    .map((entry) => {
+      const { task, scheduled, reminder } = entry;
+      const start = scheduled && task.schedule ? scheduleSegment(day, task.schedule).start : 1440;
+      const alert = reminder
+        ? minutes(workspaceClock(Date.parse(task.reminderAt!), timezone))
+        : 1440;
+      return { entry, time: Math.min(start, alert), done: Number(task.status === 'done') };
+    })
+    .sort((a, b) => a.done - b.done || a.time - b.time)
+    .map(({ entry }) => entry);
+}
 export interface Block {
   task: Task;
   start: number;

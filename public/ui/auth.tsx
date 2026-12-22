@@ -20,10 +20,11 @@ import {
   offlineRequest,
 } from '../offline.js';
 import { loadAccount } from '../persistence.js';
-import { errorStatus } from '../errors.js';
+import { errorStatus, isGatewayOutage } from '../errors.js';
 import { getSnapshot, publish, message } from './store';
 import { Dialog } from './dialog';
 import { BrandMark } from './brand';
+import { Trail } from './trail';
 import { Icon } from './icons';
 import { UserId } from './user-id';
 const fragment = new URLSearchParams(location.hash.slice(1));
@@ -192,7 +193,9 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
     const valid = () =>
       mounted.current && getSnapshot().phase !== 'unlocked' && epoch === getSnapshot().epoch;
     try {
-      const userId = id.trim().toLowerCase();
+      const submittedId = token ? id : String(data.get('username') ?? '');
+      setId(submittedId);
+      const userId = submittedId.trim().toLowerCase();
       if (!validUserId(userId))
         throw new Error('Enter the full user ID from your invitation. It starts with u_.');
       if (!crypto.subtle)
@@ -211,7 +214,14 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
       try {
         config = await configuration(userId);
       } catch (error) {
-        if (errorStatus(error)) throw error;
+        const status = errorStatus(error);
+        if (status !== undefined) {
+          if (!isGatewayOutage(status) || token || !record.board || !record.config) throw error;
+        } else if (
+          !(error instanceof TypeError) &&
+          !(error instanceof DOMException && ['AbortError', 'TimeoutError'].includes(error.name))
+        )
+          throw new Error('Could not read the vault configuration. Try again.');
         online = false;
         config = record.config;
       }
@@ -271,6 +281,14 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
   const incompleteInvite = !!token && !validUserId(invited);
   return (
     <section id="unlock-screen" className="auth-shell">
+      <div className="auth-landscape" aria-hidden="true">
+        <Trail />
+        <p>
+          Plan your week.
+          <br />
+          <em>Pick your day.</em>
+        </p>
+      </div>
       <header className="auth-header">
         <h1>
           <BrandMark />
@@ -285,115 +303,119 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
           <Icon name="palette" /> Theme
         </button>
       </header>
-      <div className="auth-card">
-        <h2 id="unlock-title">{token ? 'Your private vault' : 'Unlock your workspace'}</h2>
-        {incompleteInvite ? (
-          <p role="alert">
-            This invitation is missing a valid user ID. Open the full invitation link or ask the
-            sender for a new one.
-          </p>
-        ) : (
-          <p>
-            {token
-              ? 'Save your user ID and password in a password manager. There’s no password reset.'
-              : 'Use the ID from your invitation. You can work offline after the first sync.'}
-          </p>
-        )}
-        {!incompleteInvite && (
-          <form ref={form} id="unlock-form" onSubmit={submit} aria-labelledby="unlock-title">
-            {token ? (
-              <UserId value={id} setup />
-            ) : (
-              <label className="field">
-                User ID
-                <input
-                  id="unlock-user"
-                  value={id}
-                  onChange={(e) => setId(e.target.value)}
-                  readOnly={busy}
-                  required
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  maxLength={80}
-                />
-              </label>
-            )}
-            <PasswordField name="password" label="Password" current={!token} busy={busy} />
-            {token && (
-              <>
-                <PasswordField name="confirm" label="Confirm password" busy={busy} />
-                <div className="field">
-                  <div className="password-label">
-                    <label htmlFor="setup-nickname">Nickname (optional)</label>
-                    <span className="password-hint" id="setup-nickname-hint">
-                      40 characters max
-                    </span>
-                  </div>
+      <div className="auth-panel">
+        <div className="auth-card">
+          <h2 id="unlock-title">{token ? 'Your private vault' : 'Unlock your workspace'}</h2>
+          {incompleteInvite ? (
+            <p role="alert">
+              This invitation is missing a valid user ID. Open the full invitation link or ask the
+              sender for a new one.
+            </p>
+          ) : (
+            <p>
+              {token
+                ? 'Save your user ID and password in a password manager. There’s no password reset.'
+                : 'Use the ID from your invitation. You can work offline after the first sync.'}
+            </p>
+          )}
+          {!incompleteInvite && (
+            <form ref={form} id="unlock-form" onSubmit={submit} aria-labelledby="unlock-title">
+              {token ? (
+                <UserId value={id} setup />
+              ) : (
+                <label className="field">
+                  User ID
                   <input
-                    id="setup-nickname"
-                    name="nickname"
-                    autoComplete="nickname"
-                    maxLength={80}
+                    id="unlock-user"
+                    name="username"
+                    enterKeyHint="next"
+                    value={id}
+                    onChange={(e) => setId(e.target.value)}
                     readOnly={busy}
-                    aria-describedby="setup-nickname-hint"
+                    required
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={80}
                   />
-                </div>
-              </>
-            )}
-            <label className="remember-option">
-              <input
-                name="remember"
-                type="checkbox"
-                disabled={busy}
-                aria-describedby="remember-hint"
-              />{' '}
-              Remember this device
-            </label>
-            <p id="remember-hint">
-              If enabled, anyone using this browser may open your tasks without a password.
-            </p>
-            {error && (
-              <p id="unlock-error" className="form-error" role="alert">
-                {error}
+                </label>
+              )}
+              <PasswordField name="password" label="Password" current={!token} busy={busy} />
+              {token && (
+                <>
+                  <PasswordField name="confirm" label="Confirm password" busy={busy} />
+                  <div className="field">
+                    <div className="password-label">
+                      <label htmlFor="setup-nickname">Nickname (optional)</label>
+                      <span className="password-hint" id="setup-nickname-hint">
+                        40 characters max
+                      </span>
+                    </div>
+                    <input
+                      id="setup-nickname"
+                      name="nickname"
+                      autoComplete="nickname"
+                      maxLength={80}
+                      readOnly={busy}
+                      aria-describedby="setup-nickname-hint"
+                    />
+                  </div>
+                </>
+              )}
+              <label className="remember-option">
+                <input
+                  name="remember"
+                  type="checkbox"
+                  disabled={busy}
+                  aria-describedby="remember-hint"
+                />{' '}
+                Remember this device
+              </label>
+              <p id="remember-hint">
+                Anyone using this browser could open your tasks without a password.
               </p>
-            )}
-            <button
-              id="unlock-submit"
-              className="primary-button auth-submit"
-              disabled={busy}
-              aria-busy={busy}
-            >
-              {!busy && <Icon name={token ? 'key' : 'lock'} />}
-              {busy
-                ? token
-                  ? 'Creating vault…'
-                  : 'Unlocking…'
-                : token
-                  ? 'Create vault'
-                  : 'Unlock'}
+              {error && (
+                <p id="unlock-error" className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <button
+                id="unlock-submit"
+                className="primary-button auth-submit"
+                disabled={busy}
+                aria-busy={busy}
+              >
+                {!busy && <Icon name={token ? 'key' : 'lock'} />}
+                {busy
+                  ? token
+                    ? 'Creating vault…'
+                    : 'Unlocking…'
+                  : token
+                    ? 'Create vault'
+                    : 'Unlock'}
+              </button>
+              <p role="status" className="sr-only">
+                {busy ? (token ? 'Creating your vault…' : 'Unlocking your workspace…') : ''}
+              </p>
+            </form>
+          )}
+        </div>
+        <footer className="auth-footer">
+          {token ? (
+            <a href={busy ? undefined : '/'} aria-disabled={busy}>
+              Sign in instead
+            </a>
+          ) : (
+            <button onClick={() => setHelp(true)} aria-haspopup="dialog">
+              <Icon name="help" /> Sign-in help
             </button>
-            <p role="status" className="sr-only">
-              {busy ? (token ? 'Creating your vault…' : 'Unlocking your workspace…') : ''}
-            </p>
-          </form>
-        )}
-      </div>
-      <footer className="auth-footer">
-        {token ? (
-          <a href={busy ? undefined : '/'} aria-disabled={busy}>
-            Sign in instead
-          </a>
-        ) : (
-          <button onClick={() => setHelp(true)} aria-haspopup="dialog">
-            Sign-in help
+          )}
+          <button data-privacy-open onClick={privacy} aria-haspopup="dialog">
+            <Icon name="lock" /> Privacy notice
           </button>
-        )}
-        <button data-privacy-open onClick={privacy} aria-haspopup="dialog">
-          Privacy notice
-        </button>
-      </footer>
+        </footer>
+      </div>
       {help && (
         <Dialog id="sign-in-help" title="Sign-in help" onClose={() => setHelp(false)}>
           <div className="guide-copy">

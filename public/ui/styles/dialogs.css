@@ -166,6 +166,14 @@ dialog.task-dialog[open] {
   min-height: 44px;
 }
 
+.task-dialog .schedule-fields input:invalid {
+  scroll-margin-bottom: 4rem;
+}
+
+.task-dialog .schedule-fields input[aria-invalid='true'] {
+  border-color: var(--warning);
+}
+
 .task-dialog .schedule-fields input:disabled {
   background: var(--column);
   color: var(--muted);

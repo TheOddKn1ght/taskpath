@@ -1,13 +1,82 @@
 .auth-shell {
-  width: min(100%, 476px);
-  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(500px, 1fr);
+  grid-template-rows: auto 1fr;
   min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+  background: var(--paper);
+  --sky: color-mix(in srgb, var(--selection) 38%, var(--paper));
 }
 
+.auth-landscape {
+  grid-area: 1 / 1 / -1;
+  background: var(--sky);
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.auth-landscape p {
+  position: absolute;
+  top: 17.5%;
+  left: 10%;
+  font-family: var(--font-serif);
+  font-size: min(5.3vw, 7.7svh, 90px);
+  letter-spacing: -0.055em;
+  line-height: 1.06;
+}
+.auth-landscape em {
+  color: var(--accent);
+}
+.trail {
+  --horizon: light-dark(
+    color-mix(in srgb, var(--error-bg) 60%, var(--paper)),
+    color-mix(in srgb, var(--brand) 34%, var(--paper))
+  );
+  --sun: color-mix(in oklch, var(--warning) 72%, var(--error-bg));
+  --distant: color-mix(in srgb, var(--muted) 24%, var(--horizon));
+  --ridge: light-dark(
+    color-mix(in srgb, var(--accent) 38%, var(--sky)),
+    color-mix(in srgb, var(--green) 31%, var(--paper))
+  );
+  --pine: light-dark(
+    color-mix(in srgb, var(--green) 59%, var(--sky)),
+    color-mix(in srgb, var(--green) 17%, var(--paper))
+  );
+  --hill: light-dark(
+    color-mix(in srgb, var(--green) 82%, var(--sky)),
+    color-mix(in srgb, var(--green) 12%, var(--paper))
+  );
+  --grass: light-dark(
+    color-mix(in srgb, var(--brand) 66%, var(--horizon)),
+    color-mix(in srgb, var(--green) 24%, var(--paper))
+  );
+  --forest: light-dark(var(--green), var(--column));
+  --shade: light-dark(color-mix(in srgb, var(--green) 62%, black), var(--paper));
+  --path: light-dark(
+    color-mix(in srgb, var(--warning) 15%, var(--horizon)),
+    color-mix(in srgb, var(--warning) 45%, var(--horizon))
+  );
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: min(66%, 48vw);
+  mask-image: linear-gradient(transparent, black 16%);
+  stroke: none;
+}
+:root[data-theme='light'] .trail {
+  --sun: oklch(from var(--warning) .78 .126 h);
+  --hill: color-mix(in srgb, var(--green) 68%, var(--brand));
+}
+
+@media (min-aspect-ratio: 2/1) and (min-width: 900px) {
+  .trail {
+    height: 61%;
+  }
+  .auth-landscape p {
+    top: 16%;
+  }
+}
 .auth-header,
 .auth-header h1,
 .auth-footer,
@@ -21,18 +90,21 @@
 }
 
 .auth-header {
+  grid-area: 1 / 1 / 2 / -1;
+  position: relative;
   justify-content: space-between;
-  margin-bottom: 16px;
+  padding: clamp(24px, 4vw, 52px) 4% 0 5%;
 }
 
 .auth-header h1 {
   gap: 0;
+  font-size: 28px;
 }
 
 .auth-header .brand-mark {
-  width: 32px;
-  height: 32px;
-  margin-right: 10px;
+  width: 38px;
+  height: 38px;
+  margin-right: 11px;
 }
 
 .auth-header button.secondary-button {
@@ -40,19 +112,95 @@
   min-height: 44px;
 }
 
-.auth-card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  padding: clamp(18px, 5vw, 32px);
-  box-shadow: var(--elevation-floating);
+.auth-panel {
+  grid-area: 2 / 2;
+  width: min(100% - 80px, 400px);
+  margin: auto;
+  padding: 28px 0 max(28px, 7svh);
+}
+.auth-card h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+#unlock-form {
+  margin-top: 28px;
+}
+#unlock-form .field {
+  margin-top: 20px;
+}
+#unlock-form .field input {
+  min-height: 48px;
+  padding-inline-start: 14px;
+  border-radius: var(--radius-button);
+}
+#unlock-form .user-id input {
+  padding-inline: 8px;
+}
+#unlock-form .field input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-.auth-card h2 {
-  font-size: clamp(21px, 5vw, 24px);
-  font-weight: 650;
-  letter-spacing: -0.5px;
-  line-height: 1.25;
+@media (max-width: 899px) {
+  .auth-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(160px, 28svh, 340px) auto;
+    align-content: start;
+  }
+  .auth-header {
+    padding: 16px max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+    align-self: start;
+  }
+  .auth-header h1 {
+    font-size: 24px;
+  }
+  .auth-header .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+  .auth-landscape {
+    grid-area: 1 / 1;
+  }
+  .auth-landscape p,
+  .trail .birds {
+    display: none;
+  }
+  .trail {
+    height: min(100%, 56vw);
+    mask-image: linear-gradient(transparent 24px, black 76px);
+  }
+  .trail-sun {
+    transform: translateX(-82px);
+  }
+  .auth-panel {
+    grid-area: 2 / 1;
+    width: min(100% - 44px, 400px);
+    padding-block: 28px 12px;
+  }
+  #unlock-form,
+  #unlock-form .field {
+    margin-top: 16px;
+  }
+}
+
+@media (max-width: 899px) and (max-height: 730px), (max-width: 899px) and (orientation: landscape) {
+  .auth-shell {
+    grid-template-rows: auto auto;
+  }
+  .auth-landscape {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) and (max-height: 620px) {
+  .auth-header {
+    padding-top: 12px;
+  }
+  .auth-landscape p {
+    font-size: min(4.5vw, 52px);
+  }
 }
 
 .auth-card > p,
@@ -64,8 +212,8 @@
 }
 
 .auth-card > p {
-  margin: 8px 0 0;
-  font-size: 14px;
+  margin: 12px 0 0;
+  font-size: 15px;
 }
 
 .auth-card .field {
@@ -220,11 +368,18 @@
 }
 
 .auth-footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
   justify-content: center;
-  margin-top: 8px;
+  margin-top: 24px;
 }
 
+.auth-footer svg {
+  width: 15px;
+  height: 15px;
+}
 .auth-footer > * {
+  gap: 7px;
   color: var(--muted);
   font-size: 13px;
   text-decoration: none;

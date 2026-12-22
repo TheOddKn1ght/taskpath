@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Board, Route, Task } from '../types.js';
 import { formatTrackedTime, trackedTime } from '../time-tracking.js';
-import { getSnapshot, mutate, message } from './store';
+import { getSnapshot, mutate, message, navigate } from './store';
 import { Icon } from './icons';
 
 export function useTrackingClock(running: boolean) {
@@ -32,7 +32,17 @@ export function focusTimer(id: string) {
 type TimerAction = 'add' | 'start' | 'pause' | 'complete';
 const inactive = (task: Task) => task.status === 'done' || !!task.archivedAt;
 
-export function TimeTrackingView({ board, route }: { board: Board; route: Route }) {
+export function TimeTrackingView({
+  board,
+  running,
+  route,
+  complete,
+}: {
+  board: Board;
+  running: Task[];
+  route: Route;
+  complete: (task: Task) => Promise<void>;
+}) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -53,13 +63,12 @@ export function TimeTrackingView({ board, route }: { board: Board; route: Route 
     )
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   const selectedTask = available.find((task) => task.id === selected);
+  const term = query.trim().toLocaleLowerCase();
+  const matches = (task: Task) =>
+    inScope(task) && task.timeTracking && task.title.toLocaleLowerCase().includes(term);
+  const hidden = running.filter((task) => !matches(task));
   const tasks = board.tasks
-    .filter(
-      (task) =>
-        inScope(task) &&
-        task.timeTracking &&
-        task.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-    )
+    .filter(matches)
     .sort(
       (a, b) =>
         Number(!!b.timeTracking?.startedAt) - Number(!!a.timeTracking?.startedAt) ||
@@ -73,7 +82,7 @@ export function TimeTrackingView({ board, route }: { board: Board; route: Route 
     setError('');
     try {
       if (action === 'complete') {
-        await mutate(`/api/tasks/${task.id}`, 'PATCH', { status: 'done' });
+        await complete(task);
       } else {
         await mutate(`/api/tasks/${task.id}/timer`, 'POST', { action });
       }
@@ -139,6 +148,25 @@ export function TimeTrackingView({ board, route }: { board: Board; route: Route 
           />
         </label>
       </div>
+      {hidden.length > 0 && (
+        <div className="hidden-timers">
+          <span role="status">
+            {hidden.length} running {hidden.length === 1 ? 'timer is' : 'timers are'} hidden by
+            filters.
+          </span>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              setQuery('');
+              navigate({ category: 'all', tag: '' }, true);
+              setTarget(hidden[0]!.id);
+            }}
+          >
+            Show all timers
+          </button>
+        </div>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}

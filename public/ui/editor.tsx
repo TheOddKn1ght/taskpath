@@ -55,6 +55,7 @@ export function Editor({
     ),
     [start, setStart] = useState(task?.schedule?.start || scheduledStart || ''),
     [duration, setDuration] = useState(String(task?.schedule?.duration ?? 30)),
+    [durationError, setDurationError] = useState(false),
     [due, setDue] = useState(task?.dueDate || initialDue || ''),
     [reminder, setReminder] = useState(localReminderValue(task?.reminderAt || null)),
     [error, setError] = useState(''),
@@ -376,10 +377,24 @@ export function Editor({
                 required={!!start}
                 disabled={!start}
                 value={duration}
-                onChange={(e) => setDuration(e.target.value)}
+                aria-invalid={!!start && durationError}
+                aria-describedby={start && durationError ? 'duration-error' : undefined}
+                onInvalid={(e) => {
+                  e.currentTarget.closest('details')!.open = true;
+                  setDurationError(true);
+                }}
+                onChange={(e) => {
+                  setDuration(e.target.value);
+                  setDurationError(false);
+                }}
               />
             </label>
           </div>
+          {start && durationError && (
+            <p className="form-error" id="duration-error" role="alert">
+              Enter a duration of 1 to 1,440 whole minutes.
+            </p>
+          )}
           {start && (
             <button type="button" className="subtle-button" onClick={() => setStart('')}>
               Remove schedule
@@ -395,7 +410,7 @@ export function Editor({
                 />{' '}
                 Due date
               </label>
-              {!!due && <DatePicker value={due} onChange={setDue} />}
+              {!!due && <DatePicker workspace={board} value={due} onChange={setDue} />}
             </div>
             <label className="field">
               Remind me

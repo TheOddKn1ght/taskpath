@@ -110,15 +110,29 @@ function Surface({ panel, close }: { panel: Panel; close: () => void }) {
       window.addEventListener(ev, place, { ...options, capture: true });
       window.visualViewport?.addEventListener(ev, place, options);
     }
+    const revealInput = () => {
+      const input = document.activeElement;
+      if (input instanceof HTMLInputElement && d.contains(input)) {
+        input.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    window.addEventListener('resize', revealInput, options);
+    window.visualViewport?.addEventListener('resize', revealInput, options);
     owner?.addEventListener('close', close, options);
     window.addEventListener('taskpath-locked', close, options);
     const frame = requestAnimationFrame(() => {
-      const first =
-        matchMedia('(max-width:760px)').matches && d.querySelector('input[type="search"]')
+      if (d.querySelector('input:focus')) return;
+      const search = d.querySelector<HTMLInputElement>('input[type="search"]');
+      const first = search
+        ? matchMedia('(max-width:760px)').matches
           ? d.querySelector<HTMLElement>('h2')
-          : d.querySelector<HTMLElement>('[autofocus], [tabindex="0"]') ||
-            d.querySelector<HTMLElement>('input, .picker-body button');
+          : search
+        : d.querySelector<HTMLElement>('[autofocus], [tabindex="0"]') ||
+          d.querySelector<HTMLElement>('input, .picker-body button');
       first?.focus({ preventScroll: true });
+      d.querySelector<HTMLElement>('.picker-options [tabindex="0"]')?.scrollIntoView({
+        block: 'nearest',
+      });
     });
     return () => {
       abort.abort();
@@ -267,16 +281,16 @@ export function List({
     ref = useRef<HTMLDivElement>(null),
     prefix = useRef({ text: '', at: 0 });
   const picker = useContext(PickerContext),
-    options = matchingOptions(source(), query),
+    all = source(),
+    options = matchingOptions(all, query),
     [current, setCurrent] = useState(
       selected()[0] || options.find((o) => !o.disabled)?.value || '',
     );
   const enabled = options.filter((o) => !o.disabled),
     active = enabled.some((o) => o.value === current) ? current : enabled[0]?.value;
-  const add =
-    !!create &&
-    !!query.trim() &&
-    !source().some((o) => o.value === query.trim().normalize('NFC').toLowerCase());
+  const name = query.trim().normalize('NFC').toLowerCase().normalize('NFC');
+  const exact = name ? all.find((o) => !o.disabled && o.value === name) : undefined;
+  const add = !!create && !!name && !exact;
   function pick(v: string) {
     try {
       choose(v);
@@ -295,6 +309,19 @@ export function List({
     }
   }
   function keys(e: KeyboardEvent) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.target instanceof HTMLInputElement) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        focus((e.key === 'ArrowDown' ? enabled[0] : enabled.at(-1))?.value);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (add) addTag();
+        else if (exact) pick(exact.value);
+        else if (active !== undefined) pick(active);
+      }
+      return;
+    }
     const i = enabled.findIndex((o) => o.value === active);
     if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
       e.preventDefault();
@@ -307,21 +334,7 @@ export function List({
               : (i + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length
         ]?.value,
       );
-    } else if (
-      (e.target as HTMLElement).tagName === 'INPUT' &&
-      e.key === 'Enter' &&
-      !e.nativeEvent.isComposing
-    ) {
-      e.preventDefault();
-      if (add) addTag();
-      else if (active) pick(active);
-    } else if (
-      (e.target as HTMLElement).tagName !== 'INPUT' &&
-      e.key.length === 1 &&
-      e.key !== ' ' &&
-      !e.ctrlKey &&
-      !e.metaKey
-    ) {
+    } else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey) {
       prefix.current = {
         text: Date.now() - prefix.current.at > 700 ? e.key : prefix.current.text + e.key,
         at: Date.now(),
@@ -344,13 +357,16 @@ export function List({
   }
   return (
     <>
-      {search && (multiple || source().length > 1 || query) && (
+      {search && (multiple || all.length > 1 || query) && (
         <input
           type="search"
           placeholder="Search"
           aria-label={'Search ' + label.toLowerCase()}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setError('');
+          }}
           onKeyDown={keys}
           autoComplete="off"
         />
@@ -470,7 +486,7 @@ export function DatePicker({
   defaultDate?: string;
 }) {
   const picker = useContext(PickerContext),
-    label = workspace ? 'Scheduled start' : timed ? 'Remind me' : 'Due date';
+    label = !timed ? 'Due date' : workspace ? 'Scheduled start' : 'Remind me';
   return (
     <button
       type="button"
@@ -516,10 +532,18 @@ export function Calendar({
     [date, setDate] = useState(initial.slice(0, 10)),
     [time, setTime] = useState(initial.slice(11, 16)),
     [cursor, setCursor] = useState(validCalendarDate(date) ? date : today),
-    [error, setError] = useState('');
+    [error, setError] = useState<{ field: 'date' | 'time'; message: string } | null>(null);
   const picker = useContext(PickerContext),
     calendar = useRef<HTMLDivElement>(null),
+    fields = useRef<HTMLDivElement>(null),
     focus = useRef(false);
+  useLayoutEffect(() => {
+    if (!error) return;
+    fields.current
+      ?.querySelector<HTMLInputElement>('[aria-invalid="true"]')
+      ?.focus({ preventScroll: true });
+    fields.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   useLayoutEffect(() => {
     if (focus.current) {
       calendar.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
@@ -533,9 +557,38 @@ export function Calendar({
       timeZone: 'UTC',
     });
   const changeCursor = (v: string) => {
-    focus.current = true;
+    focus.current = v !== cursor;
     setCursor(v);
   };
+  function chooseDay(day: string) {
+    setDate(day);
+    if (error?.field === 'date') setError(null);
+    changeCursor(day);
+  }
+  function changeTime(value: string) {
+    setTime(value);
+    if (error?.field === 'time') setError(null);
+  }
+  function apply() {
+    if (!validCalendarDate(date)) {
+      setError({ field: 'date', message: 'Enter a valid date as YYYY-MM-DD.' });
+      return;
+    }
+    if (timed && !validTime.test(time)) {
+      setError({ field: 'time', message: 'Choose an hour and minute or enter a time as HH:mm.' });
+      return;
+    }
+    const value = date + (timed ? 'T' + time : '');
+    if (timed && !workspace) {
+      try {
+        reminderFromInput(value);
+      } catch (e) {
+        setError({ field: 'time', message: e instanceof Error ? e.message : String(e) });
+        return;
+      }
+    }
+    commit(value);
+  }
   function key(e: KeyboardEvent, value: string) {
     const offsets: Record<string, number> = {
       ArrowLeft: -1,
@@ -556,111 +609,129 @@ export function Calendar({
   }
   return (
     <>
-      <div className="picker-datetime-layout">
-        <div className="picker-date-section">
-          <div className="picker-calendar" ref={calendar}>
-            <div className="picker-month">
-              <button
-                type="button"
-                aria-label="Previous month"
-                disabled={cursor.startsWith('0001-01')}
-                onClick={() => changeCursor(shiftMonth(cursor, -1))}
-              >
-                ‹
-              </button>
-              <strong aria-live="polite">{month}</strong>
-              <button
-                type="button"
-                aria-label="Next month"
-                disabled={cursor.startsWith('9999-12')}
-                onClick={() => changeCursor(shiftMonth(cursor, 1))}
-              >
-                ›
-              </button>
-            </div>
-            <div className="picker-days" role="grid" aria-label={month}>
-              <div className="picker-week" role="row">
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-                  <span key={d} role="columnheader">
-                    {d}
-                  </span>
-                ))}
+      <div className="picker-date-scroll">
+        <div className="picker-datetime-layout">
+          <div className="picker-date-section">
+            <div className="picker-calendar" ref={calendar}>
+              <div className="picker-month">
+                <button
+                  type="button"
+                  aria-label="Previous month"
+                  disabled={cursor.startsWith('0001-01')}
+                  onClick={() => changeCursor(shiftMonth(cursor, -1))}
+                >
+                  ‹
+                </button>
+                <strong aria-live="polite">{month}</strong>
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  disabled={cursor.startsWith('9999-12')}
+                  onClick={() => changeCursor(shiftMonth(cursor, 1))}
+                >
+                  ›
+                </button>
               </div>
-              {Array.from({ length: days.length / 7 }, (_, row) => (
-                <div key={row} className="picker-week" role="row">
-                  {days.slice(row * 7, row * 7 + 7).map((d, i) => (
-                    <div key={d || i} role="gridcell" aria-selected={d ? d === date : undefined}>
-                      {d && (
-                        <button
-                          type="button"
-                          aria-label={d}
-                          aria-current={d === today ? 'date' : undefined}
-                          tabIndex={d === cursor ? 0 : -1}
-                          onKeyDown={(e) => key(e, d)}
-                          onClick={() => {
-                            setDate(d);
-                            changeCursor(d);
-                          }}
-                        >
-                          {Number(d.slice(8))}
-                        </button>
-                      )}
-                    </div>
+              <div className="picker-days" role="grid" aria-label={month}>
+                <div className="picker-week" role="row">
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+                    <span key={d} role="columnheader">
+                      {d}
+                    </span>
                   ))}
                 </div>
-              ))}
+                {Array.from({ length: days.length / 7 }, (_, row) => (
+                  <div key={row} className="picker-week" role="row">
+                    {days.slice(row * 7, row * 7 + 7).map((d, i) => (
+                      <div key={d || i} role="gridcell" aria-selected={d ? d === date : undefined}>
+                        {d && (
+                          <button
+                            type="button"
+                            aria-label={d}
+                            aria-current={d === today ? 'date' : undefined}
+                            tabIndex={d === cursor ? 0 : -1}
+                            onKeyDown={(e) => key(e, d)}
+                            onClick={() => chooseDay(d)}
+                          >
+                            {Number(d.slice(8))}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="picker-shortcuts">
+              <button type="button" className="subtle-button" onClick={() => chooseDay(today)}>
+                Today
+              </button>
+              <button
+                type="button"
+                className="subtle-button"
+                onClick={() => chooseDay(shiftDate(today, 1))}
+              >
+                Tomorrow
+              </button>
             </div>
           </div>
-          <button
-            type="button"
-            className="subtle-button"
-            onClick={() => {
-              setDate(today);
-              changeCursor(today);
-            }}
-          >
-            Today
-          </button>
+          {timed && <TimeChooser value={time} change={changeTime} />}
         </div>
-        {timed && <TimeChooser value={time} change={setTime} />}
+        <div
+          ref={fields}
+          className="picker-entry"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (!e.repeat) apply();
+            }
+          }}
+        >
+          <div className="picker-date-fields">
+            <label>
+              Date · YYYY-MM-DD
+              <input
+                aria-label="Date (YYYY-MM-DD)"
+                aria-invalid={error?.field === 'date'}
+                aria-describedby={error?.field === 'date' ? 'picker-error' : undefined}
+                placeholder="YYYY-MM-DD"
+                maxLength={10}
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setError(null);
+                  if (validCalendarDate(e.target.value)) setCursor(e.target.value);
+                }}
+              />
+            </label>
+            {timed && (
+              <label>
+                Time · 24-hour
+                <input
+                  aria-label="Time (HH:mm)"
+                  aria-invalid={error?.field === 'time'}
+                  aria-describedby={error?.field === 'time' ? 'picker-error' : undefined}
+                  placeholder="HH:mm"
+                  maxLength={5}
+                  value={time}
+                  onChange={(e) => changeTime(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+          {error && (
+            <p id="picker-error" className="form-error" role="alert">
+              {error.message}
+            </p>
+          )}
+          {timed && (
+            <p className="picker-hint">
+              {workspace ? 'Workspace time' : 'Device time'} ·{' '}
+              {workspace?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone}
+            </p>
+          )}
+        </div>
       </div>
-      <div className="picker-date-fields">
-        <label>
-          Date · YYYY-MM-DD
-          <input
-            aria-label="Date (YYYY-MM-DD)"
-            placeholder="YYYY-MM-DD"
-            maxLength={10}
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              if (validCalendarDate(e.target.value)) setCursor(e.target.value);
-            }}
-          />
-        </label>
-        {timed && (
-          <label>
-            Time · 24-hour
-            <input
-              aria-label="Time (HH:mm)"
-              placeholder="HH:mm"
-              maxLength={5}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
-          </label>
-        )}
-      </div>
-      {timed && (
-        <p className="picker-hint">
-          Timezone: {workspace?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone}
-        </p>
-      )}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
       <div className="picker-actions">
         <button type="button" className="subtle-button" onClick={() => commit('')}>
           Clear
@@ -668,36 +739,22 @@ export function Calendar({
         <button type="button" className="secondary-button" onClick={picker.close}>
           Cancel
         </button>
-        <button
-          type="button"
-          className="primary-button"
-          onClick={() => {
-            try {
-              if (!validCalendarDate(date)) throw new Error('Enter a valid date as YYYY-MM-DD.');
-              const v = date + (timed ? 'T' + time : '');
-              if (workspace && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
-                throw new Error('Enter a valid time as HH:mm.');
-              if (timed && !workspace) reminderFromInput(v);
-              commit(v);
-            } catch (e) {
-              setError(e instanceof Error ? e.message : String(e));
-            }
-          }}
-        >
+        <button type="button" className="primary-button" onClick={apply}>
           Apply
         </button>
       </div>
     </>
   );
 }
+const validTime = /^([01]\d|2[0-3]):[0-5]\d$/;
 function TimeChooser({ value, change }: { value: string; change: (v: string) => void }) {
-  const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(value),
+  const valid = validTime.test(value),
     [parts, setParts] = useState<(number | null)[]>(
       valid ? value.split(':').map(Number) : [null, null],
     );
   const previous = useRef(value),
     ref = useRef<HTMLDivElement>(null),
-    typed = useRef({ text: '', at: 0 });
+    typed = useRef({ text: '', at: 0, col: 0 });
   useLayoutEffect(() => {
     if (previous.current !== value) {
       previous.current = value;
@@ -705,15 +762,21 @@ function TimeChooser({ value, change }: { value: string; change: (v: string) => 
     }
   }, [value, valid]);
   useLayoutEffect(() => {
-    // The parent opens the modal after this child mounts. Measure once it has a layout.
+    // Measure after the parent opens the modal, and reveal times entered by hand.
+    if (!valid) return;
     const frame = requestAnimationFrame(() => {
       for (const list of ref.current!.querySelectorAll<HTMLElement>('[role="listbox"]')) {
-        const item = list.querySelector<HTMLElement>('[tabindex="0"]');
-        if (item) list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+        const item = list.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (
+          item &&
+          (item.offsetTop < list.scrollTop ||
+            item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight)
+        )
+          list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [valid, value]);
   return (
     <div className="picker-time" ref={ref}>
       <div className="picker-time-header">
@@ -750,10 +813,11 @@ function TimeChooser({ value, change }: { value: string; change: (v: string) => 
                     else if (/^\d$/.test(e.key)) {
                       typed.current = {
                         text:
-                          Date.now() - typed.current.at > 700
+                          col !== typed.current.col || Date.now() - typed.current.at > 700
                             ? e.key
                             : (typed.current.text + e.key).slice(-2),
                         at: Date.now(),
+                        col,
                       };
                       next = Number(typed.current.text);
                     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {

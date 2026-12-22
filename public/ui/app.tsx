@@ -171,10 +171,13 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
   useEffect(() => {
     const shortcuts = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || !isUnlocked()) return;
-      if (document.querySelector('dialog[open], #task-context-menu, .action-menu-popover')) return;
       if (
-        event.ctrlKey ||
-        event.metaKey ||
+        document.querySelector(
+          'dialog[open], #task-context-menu, .action-menu-popover, .task-card.dragging',
+        )
+      )
+        return;
+      if (
         event.altKey ||
         event.repeat ||
         (event.target instanceof Element &&
@@ -183,6 +186,14 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           ))
       )
         return;
+      if (event.ctrlKey || event.metaKey) {
+        const undo = document.getElementById('toast-action');
+        if (undo && !event.shiftKey && event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          undo.click();
+        }
+        return;
+      }
       if (event.key === '?') {
         event.preventDefault();
         setModal('guide');
@@ -415,10 +426,22 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
     } catch {}
     notify(next ? 'Desktop notifications enabled.' : 'Using in-app reminders.');
   }
+  async function moveTask(task: Task, status: Status, beforeId?: string | null) {
+    const { undoCompletion } = await move(task, status, beforeId);
+    if (undoCompletion) {
+      notify('Task completed.', async () => {
+        await mutate(`/api/tasks/${task.id}`, 'PATCH', undoCompletion);
+        const restored = getSnapshot().board?.tasks.find((t) => t.id === task.id);
+        if (restored) notify(`Back in ${columns[restored.status]}.`);
+      });
+    } else if (task.status === 'done' && status !== 'done') {
+      notify(`Reopened in ${columns[status]}.`);
+    }
+  }
   async function remove(task: Task) {
-    await mutate(`/api/tasks/${task.id}`, 'DELETE');
+    const { changeId } = await mutate(`/api/tasks/${task.id}`, 'DELETE');
     notify('Task deleted.', async () => {
-      await mutate(`/api/tasks/${task.id}/restore`, 'POST');
+      await mutate(`/api/tasks/${task.id}/restore`, 'POST', { expectedChangeId: changeId });
       notify('Task restored.');
     });
   }
@@ -490,6 +513,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
     />
   );
   const completed = board?.tasks.filter((t) => !t.archivedAt && t.status === 'done').length || 0;
+  const running = board?.tasks.filter((t) => t.timeTracking?.startedAt) ?? [];
   const week = board
     ? (() => {
         const start = new Date(board.week + 'T12:00:00Z'),
@@ -587,6 +611,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       >
         <WorkspaceNav
           collapsed={collapsed}
+          running={running.length}
           view={route.view}
           guide={() => setModal('guide')}
           lock={() => run(lock)}
@@ -730,12 +755,18 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           ) : board && route.view === 'stats' ? (
             <StatsView board={board} route={route} reviewTasks={reviewTasks} />
           ) : board && route.view === 'time' ? (
-            <TimeTrackingView board={board} route={route} />
+            <TimeTrackingView
+              board={board}
+              running={running}
+              route={route}
+              complete={(task) => moveTask(task, 'done')}
+            />
           ) : board ? (
             <Board
               board={board}
               route={route}
               actions={{
+                move: moveTask,
                 edit,
                 duplicate: (task) =>
                   setEditor({
@@ -899,7 +930,11 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       )}
       {modal === 'password' && <PasswordDialog close={() => setModal(null)} notify={notify} />}{' '}
       {modal === 'nickname' && (
-        <Nickname initial={board?.nickname || ''} close={() => setModal(null)} />
+        <Nickname
+          syncComplete={state.syncComplete}
+          initial={board?.nickname || ''}
+          close={() => setModal(null)}
+        />
       )}{' '}
       {modal === 'push' && <PushDialog close={() => setModal(null)} />}{' '}
       {modal === 'import' && <ImportDialog close={() => setModal(null)} notify={notify} />}{' '}
@@ -908,7 +943,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           <GuideCopy timezone={board?.timezone} />
         </Dialog>
       )}
-      {board && <DayComplete />}
+      {board && <DayComplete board={board} />}
       {!showResults && notice}
       <div id="announcer" className="sr-only" aria-live="polite">
         {board?.reminders.length ? `${board.reminders.length} reminders are due.` : ''}

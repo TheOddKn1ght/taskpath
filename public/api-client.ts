@@ -45,8 +45,11 @@ export async function apiRequest<T = unknown>(
     headers,
   );
   if (!response.ok) {
-    let message =
-      response.status === 401
+    let message = path.startsWith('/api/auth/')
+      ? response.status === 401
+        ? 'Sign-in failed. Check your user ID and password.'
+        : 'Account service temporarily unavailable. Try again shortly.'
+      : response.status === 401
         ? 'Sign in to sync. Encrypted changes are saved on this device.'
         : 'Could not complete the request. Your encrypted changes are safe on this device.';
     try {

@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { ClientStore } from './client-helpers';
 import {
   calendarProgress,
+  dayAgenda,
   threeDays,
   dayBlocks,
   isOverdue,
@@ -124,6 +125,34 @@ test('overnight work splits at midnight and keeps independent markers', () => {
     [15, 15, true, 2],
   ]);
   expect(days.get('2026-10-05')![0].due).toBe(true);
+});
+test('month agenda follows local time and lists each task once, with completed work last', () => {
+  const day = '2026-10-05';
+  const timezone = 'Europe/Berlin';
+  const entries = tasksByDay(
+    [
+      task('deadline', { dueDate: day }),
+      task('meeting', { schedule: { start: day + 'T09:00', duration: 30 } }),
+      task('trip', { schedule: { start: '2026-10-04T23:30', duration: 60 } }),
+      task('prep', {
+        dueDate: day,
+        schedule: { start: day + 'T12:00', duration: 60 },
+        reminderAt: day + 'T06:00:00Z',
+      }),
+      task('call', { reminderAt: day + 'T07:30:00Z' }),
+      task('done', { reminderAt: day + 'T04:30:00Z', status: 'done' }),
+    ],
+    timezone,
+  ).get(day)!;
+  expect(dayAgenda(day, entries, timezone).map(({ task }) => task.id)).toEqual([
+    'trip',
+    'prep',
+    'meeting',
+    'call',
+    'deadline',
+    'done',
+  ]);
+  expect(entries[0].task.id).toBe('call');
 });
 test('overlaps reuse lanes and reset after a group ends', () => {
   const day = '2026-10-05';

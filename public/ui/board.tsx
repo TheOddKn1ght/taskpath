@@ -11,8 +11,9 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import type { Board as BoardData, Task, Status, Route } from '../types.js';
-import { columns, boardOrder, move, mutate, message, navigate } from './store';
+import { columns, boardOrder, mutate, message, navigate } from './store';
 import { Icon } from './icons';
+import { ColumnArt } from './column-art';
 import { useUnsavedChanges } from './dialog';
 import { Select } from './pickers';
 import { menuKeyDown, positionMenu } from './action-menu';
@@ -31,6 +32,7 @@ export const dateLabel = (iso: string | null) =>
       })
     : '';
 interface Actions {
+  move: (task: Task, status: Status, beforeId?: string | null) => Promise<void>;
   edit: (task: Task) => void;
   duplicate: (task: Task) => void;
   create: (status: Status) => void;
@@ -92,12 +94,19 @@ export function Board({
     } | null>(null),
     raf = useRef(0),
     origin = useRef<HTMLElement | null>(null);
+  const { move } = actions;
   const filtered = board.tasks.filter(
     (t) =>
       !!t.archivedAt === (route.view === 'archive') &&
       (route.category === 'all' || t.category === route.category) &&
       (!route.tag || t.tags.includes(route.tag)),
   );
+  const workspaceDay = new Date(board.day + 'T12:00:00Z');
+  const showArt =
+    !route.tag &&
+    route.category === 'all' &&
+    !route.focus &&
+    !board.tasks.some((t) => !t.archivedAt);
   const groups: Record<Status, Task[]> = { today: [], week: [], later: [], done: [] };
   for (const task of filtered) groups[task.status].push(task);
   const contextPeers = context ? groups[context.task.status] : [];
@@ -230,14 +239,17 @@ export function Board({
   }
   function card(t: Task, index: number, total: number) {
     const archived = !!t.archivedAt;
+    const shownTags = archived ? t.tags : t.tags.slice(0, 2);
+    if (!archived && route.tag && t.tags.indexOf(route.tag) > 1) shownTags[1] = route.tag;
     const tags = !!t.tags.length && (
       <div className="card-tags">
-        {t.tags.slice(0, archived ? 10 : 2).map((tag) => (
+        {shownTags.map((tag) => (
           <button
             key={tag}
             className="tag-chip"
             aria-label={'Filter by tag ' + tag}
-            onClick={() => navigate({ tag }, true)}
+            aria-pressed={route.tag === tag}
+            onClick={() => navigate({ tag: route.tag === tag ? '' : tag }, true)}
           >
             {tag}
           </button>
@@ -274,6 +286,17 @@ export function Board({
             setContext({ task: t, x: r.left, y: r.top });
           }
         }}
+        onClick={(event) => {
+          if (
+            !(event.target instanceof Element) ||
+            !event.target.closest(
+              '.task-notes, .task-date, .task-slot, .task-reminder, .archive-meta',
+            )
+          )
+            return;
+          if (!window.getSelection()?.isCollapsed) return;
+          actions.edit(t);
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           if (touch.current) return;
@@ -298,7 +321,22 @@ export function Board({
             <button
               className="complete-button"
               aria-label={`${t.status === 'done' ? 'Reopen' : 'Complete'} ${t.title}`}
-              onClick={() => run(() => move(t, t.status === 'done' ? 'today' : 'done'))}
+              onClick={(event) => {
+                const column = event.currentTarget.closest('.column');
+                const keyboard = event.detail === 0;
+                run(async () => {
+                  await move(t, t.status === 'done' ? 'today' : 'done');
+                  if (!keyboard || !column?.isConnected || document.activeElement !== document.body)
+                    return;
+                  const buttons = column.querySelectorAll<HTMLButtonElement>('.complete-button');
+                  const next =
+                    buttons[index] ??
+                    buttons[index - 1] ??
+                    column.querySelector<HTMLElement>('.quick-add-trigger:not([hidden])') ??
+                    column;
+                  if (next instanceof HTMLElement) next.focus();
+                });
+              }}
             >
               {t.status === 'done' && <Icon name="check" />}
             </button>
@@ -566,6 +604,22 @@ export function Board({
                         <Icon name={columnIcons[status]} />
                         <h2 id={'column-' + status}>{columns[status]}</h2>
                         <span className="column-count">{tasks.length}</span>
+                        {status === 'today' && (
+                          <time className="today-date" dateTime={board.day} title={board.timezone}>
+                            <span>
+                              {workspaceDay.toLocaleDateString('en-US', {
+                                weekday: 'short',
+                                timeZone: 'UTC',
+                              })}
+                              ,{' '}
+                            </span>
+                            {workspaceDay.toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              timeZone: 'UTC',
+                            })}
+                          </time>
+                        )}
                       </div>
                       {status !== 'done' && tasks.length > 0 && (
                         <button
@@ -589,6 +643,7 @@ export function Board({
                         tasks.map((t, i) => card(t, i, tasks.length))
                       ) : (
                         <div className="empty-state">
+                          {showArt && <ColumnArt status={status} />}
                           {route.focus === 'today'
                             ? board.tasks.some((t) => !t.archivedAt && t.status === 'today')
                               ? 'No Today tasks match your filters.'
@@ -823,18 +878,24 @@ function QuickAdd({
   const saving = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const focusRequested = useRef(false);
-  useEffect(() => {
-    if (open && !busy && focusRequested.current) {
-      focusRequested.current = false;
+  const focusRequested = useRef<'open' | 'save' | 'cancel' | null>(null);
+  useLayoutEffect(() => {
+    if (busy || !focusRequested.current) return;
+    const request = focusRequested.current;
+    focusRequested.current = null;
+    if (request === 'cancel') trigger.current?.focus();
+    else if (
+      request === 'open' ||
+      document.activeElement === document.body ||
+      input.current?.form?.contains(document.activeElement)
+    )
       input.current?.focus();
-    }
   }, [open, busy]);
   function cancel() {
     if (saving.current || busy) return;
+    focusRequested.current = 'cancel';
     update(status, emptyEntry);
     setOpen(false);
-    requestAnimationFrame(() => trigger.current?.focus());
   }
   return (
     <div className="quick-add-container">
@@ -845,7 +906,7 @@ function QuickAdd({
         hidden={open}
         aria-expanded={open}
         onClick={() => {
-          focusRequested.current = true;
+          focusRequested.current = 'open';
           setOpen(true);
         }}
       >
@@ -867,7 +928,7 @@ function QuickAdd({
             e.preventDefault();
             if (saving.current || busy) return;
             saving.current = true;
-            focusRequested.current = true;
+            focusRequested.current = 'save';
             update(status, { title, busy: true, error: '' });
             try {
               const result = await mutate('/api/tasks', 'POST', {

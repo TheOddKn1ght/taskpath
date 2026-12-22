@@ -6,6 +6,8 @@ Show only tasks explicitly added to tracking. The Add task to track picker offer
 
 Timers continue across reloads, offline use, and closed tabs until paused. Closing or locking the app does not stop a timer. Completing, archiving, or deleting a task pauses it; reopening or restoring does not resume it. Multiple tasks may run at once. Duplication creates an untracked task.
 
+Indicate running timers on the Time tab, even outside the timer list. When filters or a search hide a running timer, show the count and offer to clear the filters. Leave the filters alone until asked. The indicator needs no background clock.
+
 Open tracked tasks have a Complete button beside the timer controls. Completion uses the normal task mutation so it works offline, stops a running timer, and preserves elapsed time in the list and Stats. Completed or archived tasks do not show this button. Keep the controls usable on narrow mobile screens.
 
 Open tasks not yet selected also offer Add to time tracking in the right-click menu and the task's More options menu for touch use. This uses the same add operation as the picker, keeps the user on the board, confirms success, and leaves the timer stopped. Hide the action for tasks already selected, completed, or archived.

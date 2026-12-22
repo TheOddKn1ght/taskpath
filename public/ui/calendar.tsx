@@ -5,6 +5,7 @@ import { monthDays, shiftDate, shiftMonth } from '../picker-model.js';
 import {
   calendarProgress,
   clock,
+  dayAgenda,
   workspaceClock,
   scheduleSegment,
   progressLabels,
@@ -67,6 +68,16 @@ function CalendarTask({
     reminder ? 'Reminder ' + reminder : '',
     entry.due ? (overdue ? 'Overdue' : 'Due') : '',
   ].filter(Boolean);
+  const detail = !chip ? (
+    meta.join(' · ')
+  ) : period ? (
+    <>
+      {clock(period.start)}
+      <span className="calendar-end">–{clock(period.end)}</span>
+    </>
+  ) : (
+    reminder
+  );
   return (
     <button
       type="button"
@@ -77,7 +88,7 @@ function CalendarTask({
       onClick={() => edit(task)}
     >
       <span className="calendar-task-title">{task.title}</span>
-      {(range || reminder) && <small>{range || reminder}</small>}
+      {detail && <small>{detail}</small>}
     </button>
   );
 }
@@ -106,6 +117,12 @@ export function CalendarView({
     [todayRequest, setTodayRequest] = useState(0),
     [dueDay, setDueDay] = useState<string | null>(null);
   const agenda = useRef<HTMLElement>(null);
+  const selectedDate = useRef<HTMLButtonElement>(null);
+  const showAgenda = (day: string) => {
+    flushSync(() => setSelected(day));
+    agenda.current?.focus({ preventScroll: true });
+    agenda.current?.scrollIntoView({ block: 'nearest' });
+  };
   const days = useMemo(
     () => (mode === 'three' ? threeDays(anchor) : weekDays(anchor)),
     [mode, anchor],
@@ -122,7 +139,15 @@ export function CalendarView({
       ),
     [board.tasks, board.timezone, route.category, route.tag],
   );
-  const entries = (day: string) => byDay.get(day) || [];
+  const month = useMemo(
+    () =>
+      mode === 'month'
+        ? monthDays(anchor).map((day) =>
+            day ? { day, list: dayAgenda(day, byDay.get(day) ?? [], board.timezone) } : null,
+          )
+        : [],
+    [mode, anchor, byDay, board.timezone],
+  );
   const choose = (next: Mode) => {
     setMode(next);
     setAnchor(selected);
@@ -156,8 +181,8 @@ export function CalendarView({
       Add task
     </button>
   );
-  const selectedEntries = entries(selected);
-  const deadlines = dueDay ? entries(dueDay).filter((entry) => entry.due) : [];
+  const selectedEntries = month.find((cell) => cell?.day === selected)?.list ?? [];
+  const deadlines = dueDay ? (byDay.get(dueDay) ?? []).filter((entry) => entry.due) : [];
   return (
     <section
       id="calendar-view"
@@ -225,10 +250,10 @@ export function CalendarView({
                 <span className="weekday-narrow">{w.narrow}</span>
               </span>
             ))}
-            {monthDays(anchor).map((day, i) => {
-              if (!day)
+            {month.map((cell, i) => {
+              if (!cell)
                 return <span key={`pad-${i}`} className="month-cell is-empty" aria-hidden="true" />;
-              const list = entries(day);
+              const { day, list } = cell;
               const overdue = list.some((e) => isOverdue(e, today));
               return (
                 <div
@@ -236,12 +261,14 @@ export function CalendarView({
                   className={`month-cell${day === today ? ' is-today' : ''}${day === selected ? ' is-selected' : ''}${day < today ? ' is-past' : ''}`}
                 >
                   <button
+                    ref={day === selected ? selectedDate : undefined}
                     type="button"
                     className="month-day"
                     aria-label={`${fullDate(day)}: ${list.length ? `${list.length} task${list.length === 1 ? '' : 's'}${overdue ? ', some overdue' : ''}` : 'no tasks'}`}
                     aria-current={day === today ? 'date' : undefined}
                     aria-pressed={day === selected}
-                    onClick={() => setSelected(day)}
+                    aria-controls="calendar-agenda"
+                    onClick={() => showAgenda(day)}
                   >
                     <span className="month-day-number">{Number(day.slice(8))}</span>
                   </button>
@@ -263,11 +290,7 @@ export function CalendarView({
                         className="calendar-more month-more"
                         aria-label={`+${list.length - 3} more on ${fullDate(day)}. Show all ${list.length} tasks`}
                         aria-controls="calendar-agenda"
-                        onClick={() => {
-                          flushSync(() => setSelected(day));
-                          agenda.current?.focus({ preventScroll: true });
-                          agenda.current?.scrollIntoView({ block: 'start' });
-                        }}
+                        onClick={() => showAgenda(day)}
                       >
                         +{list.length - 3} more
                       </button>
@@ -285,6 +308,18 @@ export function CalendarView({
             tabIndex={-1}
           >
             <header className="calendar-day-header">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Back to selected date in month"
+                title="Back to month"
+                onClick={() => {
+                  selectedDate.current?.focus({ preventScroll: true });
+                  selectedDate.current?.scrollIntoView({ block: 'center' });
+                }}
+              >
+                <Icon name="up" />
+              </button>
               <h3 id="calendar-agenda-title">
                 {selected === today
                   ? `Today, ${format(selected, { month: 'long', day: 'numeric' })}`

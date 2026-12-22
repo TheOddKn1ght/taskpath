@@ -136,6 +136,79 @@ test('incomplete setup links offer sign-in without collecting credentials', asyn
   await expect(page.getByRole('button', { name: 'Unlock' })).toBeVisible();
 });
 
+test.describe('cached workspace unlock', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('password manager sign-in survives a temporary first download failure', async ({ page }) => {
+    const { userId } = await (await page.request.get('/test-account?fresh=1')).json();
+    await page.goto('/');
+    await page.route(
+      '**/api/auth/config*',
+      (route) =>
+        route.fulfill({ status: 503, contentType: 'text/html', body: 'Down for maintenance' }),
+      { times: 1 },
+    );
+    await page.locator('#unlock-password').fill(password);
+    await page.locator('#unlock-user').evaluate((input: HTMLInputElement, id) => {
+      input.value = id;
+    }, userId);
+    await page.locator('#unlock-submit').click();
+    await expect(page.getByRole('alert')).toContainText('temporarily unavailable');
+    await expect(page.locator('#unlock-user')).toHaveValue(userId);
+    await page.locator('#unlock-password').fill(password);
+    await page.locator('#unlock-submit').click();
+    await expect(page.locator('#save-status')).toContainText('All changes synced');
+  });
+
+  test('a gateway outage allows local work without bypassing password or server rejections', async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page.getByRole('button', { name: 'Lock workspace', exact: true }).click();
+    const unlock = async (value: string) => {
+      await page.locator('#unlock-password').fill(value);
+      await page.locator('#unlock-submit').click();
+    };
+    const config = '**/api/auth/config*';
+    const error = page.getByRole('alert');
+    await page.route(
+      config,
+      (route) => route.fulfill({ status: 403, json: { error: 'Access denied.' } }),
+      { times: 1 },
+    );
+    await unlock(password);
+    await expect(error).toHaveText('Access denied.');
+    await page.route(config, (route) => route.fulfill({ json: null }), { times: 1 });
+    await unlock(password);
+    await expect(error).toContainText('Could not read the vault configuration');
+    await page.route(
+      '**/api/auth/login',
+      (route) => route.fulfill({ status: 503, json: { error: 'Authentication is busy.' } }),
+      { times: 1 },
+    );
+    await unlock(password);
+    await expect(error).toHaveText('Authentication is busy.');
+    await page.route(config, (route) => route.fulfill({ status: 503 }));
+    await page.route('**/api/sync*', (route) => route.fulfill({ status: 502 }));
+    await unlock('incorrect password');
+    await expect(error).toHaveText('User ID or password is incorrect.');
+    await unlock(password);
+    const status = page.locator('#save-status');
+    await expect(status).toContainText('Sync paused');
+    await page.locator('#new-task').click();
+    await page.locator('#task-title').fill('During maintenance');
+    await page.locator('#save-task').click();
+    await expect(status).toContainText('1 change saved on this device');
+    await page.unroute(config);
+    await page.unroute('**/api/sync*');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(status).toContainText('All changes synced');
+    await expect(
+      page.getByRole('button', { name: 'During maintenance', exact: true }),
+    ).toBeVisible();
+  });
+});
+
 test('changing a password resumes sync under the replacement session', async ({ page }) => {
   await signIn(page);
   const status = page.locator('#save-status');

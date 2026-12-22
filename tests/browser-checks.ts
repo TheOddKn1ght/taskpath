@@ -575,6 +575,7 @@ try {
   await syncAfterCurrent().catch(() => {});
   for (let i = 0; i < 55; i++)
     await offlineRequest('/api/tasks', 'POST', { title: 'INCREMENTAL_PRIVATE_' + i });
+  await offlineRequest('/api/tags', 'POST', { action: 'add', name: 'unassigned' });
   const immutableQueue = JSON.stringify((await localState()).pending);
   await syncAfterCurrent().catch(() => {});
   assert(
@@ -594,6 +595,7 @@ try {
   await localState((record) => {
     record.syncCursor = null;
     record.syncComplete = false;
+    record.board!.rows = [];
   });
   let exportBlocked = false;
   try {
@@ -625,12 +627,27 @@ try {
     !!syncRecord.syncCursor && !syncRecord.syncComplete,
     'interrupted download saves progress without claiming completion',
   );
+  assert(!(await readBoard()).savedTags?.length, 'the profile is still on the next page');
+  const rejected = await offlineRequest('/api/profile', 'POST', { nickname: 'Too early' }).then(
+    () => false,
+    (error) => error instanceof Error && error.message.includes('initial download'),
+  );
+  assert(
+    rejected && !(await localState()).pending.length,
+    'a nickname edit cannot replace an unseen profile',
+  );
   await syncAfterCurrent();
   assert(
     (await localState()).syncComplete &&
       (await readBoard()).tasks.filter((t) => t.title.startsWith('INCREMENTAL_PRIVATE_')).length ===
         55,
     'resumed pages retain all encrypted tasks',
+  );
+  await offlineRequest('/api/profile', 'POST', { nickname: 'After download' });
+  await syncAfterCurrent();
+  assert(
+    (await readBoard()).savedTags?.includes('unassigned'),
+    'saving a nickname keeps reusable tags from the last page',
   );
   await localState((record) => {
     record.syncCursor = 'expired-cursor';

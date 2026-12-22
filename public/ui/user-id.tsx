@@ -24,7 +24,14 @@ export function UserId({ value, setup = false }: { value: string; setup?: boolea
           {status === 'copied' ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <input id={id} ref={field} value={value} readOnly autoComplete={setup ? 'username' : 'off'} />
+      <input
+        id={id}
+        name={setup ? 'username' : undefined}
+        ref={field}
+        value={value}
+        readOnly
+        autoComplete={setup ? 'username' : 'off'}
+      />
       <span role="status" className={status === 'manual' ? undefined : 'sr-only'}>
         {status === 'manual'
           ? 'Copy the selected ID manually.'

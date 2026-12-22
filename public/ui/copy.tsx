@@ -89,7 +89,8 @@ export function GuideCopy({ timezone }: { timezone?: string }) {
         <p>
           Collect ideas in <strong>Later</strong>. Move a few to <strong>This Week</strong>, then
           pick your priorities for <strong>Today</strong>. Check them off to send them to{' '}
-          <strong>Done</strong>.
+          <strong>Done</strong>. If you checked one off by mistake, choose <strong>Undo</strong> to
+          put it back. Its timer stays paused.
         </p>
         <p>
           Drag a card or use its move button. On a phone, drag by the dotted handle. Choose{' '}
@@ -185,6 +186,12 @@ export function GuideCopy({ timezone }: { timezone?: string }) {
             <dt>Save in the task editor</dt>
             <dd>
               <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Undo while the notice is visible, outside a dialog or text field</dt>
+            <dd>
+              <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd>
             </dd>
           </div>
           <div>

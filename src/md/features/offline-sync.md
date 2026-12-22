@@ -33,3 +33,7 @@ An optional schedule belongs inside the encrypted task. Store the workspace wall
 The disposable QA launcher must exercise the same live updates as the regular workspace. Preserve Bun's original upgrade request while translating the isolated QA cookie. A silent fallback to polling can hide connection problems during manual checks.
 
 Quick entry keeps an unfinished title per column when switching views or entering Today focus. Keep drafts only in the unlocked page, warn before leaving with unsaved text, and clear them on cancellation, successful save or lock. Returning to a view must not summon the keyboard or jump to an unfinished field. Quick entry still uses the filters visible at submission.
+
+During a temporary gateway outage (502, 503 or 504), serve the cached public shell for workspace and login navigation. If the account configuration request also fails this way, allow the usual password unlock of an existing local board. Keep invitations, first sign-in and server authentication decisions online. Never substitute cached credentials for an explicit rejection or an invalid configuration. Synchronization still needs a valid server session.
+
+The encrypted profile may arrive on a later page of the first download. Wait for the complete download before saving a nickname so a missing profile cannot overwrite reusable tags with an empty list. Keep the account ID available while waiting.

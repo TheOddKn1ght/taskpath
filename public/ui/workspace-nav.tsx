@@ -4,17 +4,20 @@ import { Icon } from './icons';
 import { navigate } from './store';
 export function WorkspaceNav({
   collapsed,
+  running,
   view,
   toggleCollapsed,
   guide,
   lock,
 }: {
   collapsed: boolean;
+  running: number;
   view: Route['view'];
   toggleCollapsed: () => void;
   guide: () => void;
   lock: () => void;
 }) {
+  const activity = running ? `${running} running timer${running === 1 ? '' : 's'}` : undefined;
   return (
     <aside id="sidebar">
       <div className="sidebar-inner">
@@ -37,14 +40,27 @@ export function WorkspaceNav({
               key={target}
               data-view={target}
               aria-label={views[target]}
-              title={collapsed ? views[target] : undefined}
+              aria-description={target === 'time' ? activity : undefined}
+              title={
+                target === 'time' && activity
+                  ? 'Time tracking · ' + activity
+                  : collapsed
+                    ? views[target]
+                    : undefined
+              }
               aria-current={view === target ? 'page' : undefined}
               onClick={() => {
                 navigate({ view: target });
                 window.scrollTo({ top: 0, behavior: 'instant' });
               }}
             >
-              <Icon name={target === 'time' ? 'clock' : target} />
+              {target === 'time' ? (
+                <span className="nav-clock" data-running={activity ? '' : undefined}>
+                  <Icon name="clock" />
+                </span>
+              ) : (
+                <Icon name={target} />
+              )}
               <span className="nav-label">
                 {target === 'time' ? (
                   <>

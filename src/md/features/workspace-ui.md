@@ -40,6 +40,10 @@ Responsive spacing should keep related controls together. Use two board columns 
 
 Give dialog copy, fields and buttons distinct spacing so focus outlines never cross adjacent text. Keep phone close targets at least 44px square. Align schedule inputs in pairs where they fit, stack them on narrow phones and keep the editor actions in balanced rows. Show the selected hour and minute when a time picker opens. Separate imported titles from their metadata.
 
+Base Today and Tomorrow in due dates and schedules on the workspace day. Reminders use the device's calendar and require an explicit time. Date and time fields accept Enter to apply just the picker. Keep actions clear of the scrollable choices, keep focused inputs visible when the keyboard opens, and reflect typed times in the hour and minute lists. Bring invalid fields and messages into view, including when a collapsed schedule blocks saving.
+
+In searchable pickers, focus the search field on desktop and avoid opening the phone keyboard automatically. Let the arrow keys enter the results and prefer an exact tag name on Enter, including when a longer match sorts first.
+
 Celebrate a local completion that clears the full day's plan, including Today tasks and tasks scheduled to start on the workspace date. Filters must not hide unfinished work from this check. A deadline alone is not a plan. Moving tasks away, deleting them, opening an empty board, rollover and background sync stay quiet. Show a brief, nonblocking status with a burst of confetti. Give the confetti its own vivid palette across themes so it feels festive even on muted boards. Omit the animation for reduced motion and keep undo notices usable.
 
 Use the same theme-aware Taskpath mark at sign-in and in the workspace. Separate the appearance control from the mark. On desktop keep navigation, help and locking reachable while scrolling a long plan. On phones keep the full vertical board and offer direct jumps between columns, without changing filters, reordering tasks or blocking a touch drag. Switching views or selecting the current tab returns to the top. The skip link targets the visible view.
@@ -56,8 +60,18 @@ Allow date and greeting information to yield space to the full sync status on na
 
 Calendar overflow counts are actions. In Month, take focus to the selected day's full agenda. In Week and 3 days, keep the pinned deadline row short and offer the full list for a busy date without changing the layout or losing the visible hours. Preserve the time of day when paging through ranges. Today brings the workspace clock back into view even on the current range.
 
-A calendar move or resize only applies if the original schedule still matches the locally saved task. If another edit changed it during the gesture, keep that change and explain why the drop did not apply.
+A calendar move or resize tracks the time under the pointer even while the grid or page scrolls. Preserve the grab offset and check the release position before saving. Only apply the change if the original schedule still matches the locally saved task. If another edit changed it during the gesture, keep that change and explain why the drop did not apply.
+
+Keep keyboard focus on timed work visible below the pinned date and deadline rows. In Month, selecting a date or its overflow count brings the agenda into view and offers a direct return to that date. Keep open tasks first. Within each group, show timed work and reminders chronologically before date-only deadlines. Show full schedule, reminder and deadline details in the agenda. A narrow month cell may show only the start time if the range would wrap.
 
 Keep titles and actions readable on short and narrow cards. Use compact tag treatments in the archive and show schedule and tracked time in archived details. Make the duration and status controls line up in the timer list. Show the difference between a disabled control and work in progress.
 
 Size the statistics grid to the available content width, including when the sidebar is collapsed. Keep related counts in even rows so the last tile does not appear to belong to another group.
+
+Give sign-in a quiet illustration of a winding path. Keep it local, decorative and responsive to the chosen palette. Make the form the priority on small and short screens. Returning users should see the saved ID and reach the password without dismissing welcome screens. Carry the same visual language into the empty board, with brief guidance and nearby actions. Keep a populated board compact. Make the current workspace date clear and keep column names available while reading long lists on desktop.
+
+A checkmark can send a task far outside the viewport, especially in Today focus. Offer Undo for completion from the board and timer list. Return it to its original column and place, including among filtered-out neighbors. Restore the saved planning dates and rank so a moved neighbor cannot block recovery and a day or week rollover still applies. Keep elapsed time and leave timers paused as with any other reopen. Undo must match the exact saved completion or deletion. Explain if a newer edit prevents it. Keep keyboard focus near the original task after checking it off.
+
+Clicking a task's note preview or date should open the full task. Keep timers, tags, menus and drag gestures independent. Mark the selected tag on matching cards and let a second press remove that tag filter. Support Control or Command with Z while a workspace Undo notice is visible. Leave text editing, dialogs and menus in control of their own keyboard input.
+
+Quick entry should stay ready for another task after saving. If focus moved elsewhere during the save, leave it there.

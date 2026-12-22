@@ -8,7 +8,7 @@
   min-width: 0;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-field);
   background: var(--surface);
   text-align: left;
   font-size: 13px;
@@ -68,7 +68,7 @@ dialog.picker-surface {
   position: fixed;
   margin: 0;
   padding: 16px;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   overflow: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;
@@ -91,6 +91,7 @@ dialog.picker-surface {
 .picker-header h2 {
   font-size: 15px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .picker-header button {
@@ -107,10 +108,15 @@ dialog.picker-surface {
   min-width: 0;
   min-height: 44px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-field);
   padding: 10px;
   background: var(--surface);
+  color: var(--text);
   font-size: 14px;
+}
+
+.picker-content input[aria-invalid='true'] {
+  border-color: var(--warning);
 }
 
 .picker-options {
@@ -138,8 +144,14 @@ dialog.picker-surface {
 
 .picker-option {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.picker-option:focus-visible,
+.picker-week button:focus-visible {
+  outline-offset: -2px;
 }
 
 .picker-option span {
@@ -148,6 +160,7 @@ dialog.picker-surface {
 
 .picker-option[aria-selected='true'] {
   background: var(--selection);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
 }
 
 .picker-option:disabled {
@@ -175,6 +188,39 @@ dialog.picker-surface {
 .picker-done {
   margin-top: 12px;
   width: 100%;
+}
+
+dialog.picker-date[open],
+.picker-date .picker-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.picker-date-scroll {
+  padding: 0 6px 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-padding-block: 6px;
+}
+
+.picker-date .picker-content {
+  margin-inline: -6px;
+}
+
+.picker-shortcuts {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.picker-shortcuts button {
+  color: var(--accent);
+  font-weight: 550;
+  border-radius: var(--radius-field);
+  padding-inline: 12px;
 }
 
 .picker-month {
@@ -209,6 +255,7 @@ dialog.picker-surface {
 
 .picker-week [role='gridcell'] button {
   width: 100%;
+  min-width: 0;
   border: 0;
   background: transparent;
   border-radius: 6px;
@@ -249,13 +296,25 @@ dialog.picker-surface {
 
 .picker-date-fields input {
   margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker-entry .form-error {
+  margin-top: 8px;
+}
+
+.picker-entry .picker-hint {
+  padding: 8px 0 0;
+  overflow-wrap: anywhere;
 }
 
 .picker-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 14px;
+  margin: 6px 6px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .picker-actions > :first-child {
@@ -309,10 +368,6 @@ dialog.picker-surface {
   margin-bottom: 4px;
 }
 
-.picker-time-list .picker-option:focus-visible {
-  outline-offset: -2px;
-}
-
 .picker-datetime .picker-datetime-layout {
   display: grid;
   grid-template-columns: minmax(308px, 1.5fr) minmax(0, 1fr);
@@ -324,19 +379,11 @@ dialog.picker-surface {
   padding-top: 10px;
 }
 
-.picker-datetime .picker-actions {
-  position: sticky;
-  bottom: -16px;
-  padding-block: 10px;
-  background: var(--paper);
-  z-index: 1;
-  border-top: 1px solid var(--line);
-}
-
 @media (min-width: 761px) {
   dialog.picker-datetime {
     inset: 0;
     margin: auto;
+    border-radius: var(--radius-dialog);
   }
 }
 
@@ -370,9 +417,6 @@ dialog.picker-surface {
   .picker-sheet .picker-content input:focus-visible {
     outline-offset: -2px;
   }
-  .picker-sheet .picker-option[aria-selected='true'] {
-    background: color-mix(in srgb, var(--selection) 45%, transparent);
-  }
   .picker-sheet .picker-option[aria-selected='true'] span {
     color: var(--accent);
   }
@@ -398,9 +442,6 @@ dialog.picker-surface {
   .picker-datetime .picker-time-list {
     height: 140px;
   }
-  .picker-datetime .picker-hint {
-    padding-block: 8px;
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -421,12 +462,14 @@ dialog.picker-surface {
 
 @media (max-width: 360px) {
   dialog.picker-sheet.picker-date {
-    padding-inline: 4px;
+    padding-inline: 6px;
   }
   .picker-sheet.picker-date .picker-header,
-  .picker-sheet.picker-date .picker-date-fields,
-  .picker-sheet.picker-date .picker-actions,
+  .picker-sheet.picker-date .picker-entry,
   .picker-sheet.picker-date .picker-time {
-    margin-inline: 12px;
+    margin-inline: 10px;
+  }
+  .picker-sheet.picker-date .picker-actions {
+    margin-inline: 16px;
   }
 }

@@ -136,6 +136,14 @@ export function refresh(): Promise<void> {
   return refreshing;
 }
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export function plannedToday(task: Task, day: string) {
+  return (
+    !task.archivedAt &&
+    !task.deletedAt &&
+    task.status !== 'done' &&
+    (task.status === 'today' || task.schedule?.start.slice(0, 10) === day)
+  );
+}
 export function mutate(
   path: '/api/tags',
   method: string,
@@ -155,14 +163,11 @@ export function mutate(path: string, method: string, body?: unknown): Promise<Mu
 export async function mutate(path: string, method: string, body?: unknown): Promise<unknown> {
   if (snapshot.busy) throw new Error('A change is being saved. Try again in a moment.');
   const { epoch, board } = snapshot;
-  const planned = (task: Task) =>
-    !task.archivedAt &&
-    !task.deletedAt &&
-    task.status !== 'done' &&
-    (task.status === 'today' || task.schedule?.start.slice(0, 10) === board?.day);
   const completing =
     method === 'PATCH' && (body as Partial<Task> | undefined)?.status === 'done'
-      ? board?.tasks.find((task) => path === `/api/tasks/${task.id}` && planned(task))
+      ? board?.tasks.find(
+          (task) => path === `/api/tasks/${task.id}` && plannedToday(task, board.day),
+        )
       : undefined;
   publish({ busy: true });
   try {
@@ -176,7 +181,7 @@ export async function mutate(path: string, method: string, body?: unknown): Prom
       next &&
       next.day === board?.day &&
       next.tasks.some((task) => task.id === completing.id && task.status === 'done') &&
-      !next.tasks.some(planned)
+      !next.tasks.some((task) => plannedToday(task, next.day))
     ) {
       window.dispatchEvent(new Event('taskpath:day-complete'));
     }

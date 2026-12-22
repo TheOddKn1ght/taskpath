@@ -2,6 +2,7 @@ declare const self: ServiceWorkerGlobalScope;
 // Production injects only the entry bundles; source mode caches its module graph.
 declare const TASKPATH_SHELL_FILES: string[];
 import { sync } from '/assets/__TASKPATH_RELEASE__/offline.js';
+import { isGatewayOutage } from './errors.js';
 const CACHE = 'taskpath-shell-__TASKPATH_RELEASE__';
 const ROOT = '/assets/__TASKPATH_RELEASE__/';
 const FILES = (
@@ -108,11 +109,16 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate' && ['/', '/login'].includes(url.pathname)) {
     event.respondWith(
       (async () => {
+        let response: Response | undefined;
         try {
-          return await fetch(event.request, { signal: AbortSignal.timeout(4000) });
-        } catch {
-          return (await (await caches.open(CACHE)).match('/offline-shell')) || Response.error();
-        }
+          response = await fetch(event.request, { signal: AbortSignal.timeout(4000) });
+          if (!isGatewayOutage(response.status)) return response;
+        } catch {}
+        const shell = await caches
+          .open(CACHE)
+          .then((cache) => cache.match('/offline-shell'))
+          .catch(() => undefined);
+        return shell ?? response ?? Response.error();
       })(),
     );
   } else if (THEME_FILES.includes(url.pathname)) {

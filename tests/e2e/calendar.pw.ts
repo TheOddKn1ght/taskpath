@@ -100,8 +100,18 @@ it('week slots, dragging and resizing persist offline across desktop and phone',
       y = box.y + (resize ? box.height - 3 : 8);
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x + (resize ? 0 : track.width), y + track.height / 48, { steps: 6 });
+    const halfHour = track.height / 48;
+    await page.mouse.move(x + (resize ? 0 : track.width), y + (resize ? halfHour : -halfHour), {
+      steps: 6,
+    });
     await expect(page.locator('.week-preview')).toBeVisible();
+    if (!resize) {
+      await expect(page.locator('.week-preview')).toContainText('08:30');
+      await pane.evaluate((el, hour) => {
+        el.scrollTop += hour;
+      }, track.height / 24);
+      await expect(page.locator('.week-preview')).toContainText('09:30');
+    }
     await page.mouse.up();
   };
   await drag(false);
@@ -201,7 +211,13 @@ it('busy dates reveal every deadline and lead to the full month agenda offline',
   await expect(page.locator('#task-title')).toHaveValue('Deadline D');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Month', exact: true }).click();
-  await page.locator('.month-cell:not(.is-today) .month-day-number').first().click();
+  const date = page.locator('.month-cell:not(.is-today) .month-day').first();
+  await date.press('Enter');
+  await expect(page.locator('#calendar-agenda')).toBeFocused();
+  await expect(page.locator('#calendar-agenda-title')).toBeInViewport();
+  await page.getByRole('button', { name: 'Back to selected date in month' }).click();
+  await expect(date).toBeFocused();
+  await expect(date.locator('.month-day-number')).toBeInViewport();
   const overflow = page.locator('.month-cell.is-today .month-more');
   await expect(overflow).toHaveText('+1 more');
   await overflow.click();
@@ -213,6 +229,38 @@ it('busy dates reveal every deadline and lead to the full month agenda offline',
   await expect(page.locator('#calendar-agenda-title')).toBeInViewport();
   await expect(page.locator('#calendar-agenda .calendar-task')).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+it('timed tasks stay visible below pinned deadlines and retain full times in the agenda', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.week-day.is-today h3 button').press('Enter');
+  await page.locator('#task-title').fill('A deadline');
+  await page.locator('#save-task').click();
+  await expect(page.locator('.week-due .calendar-task')).toHaveCount(1);
+  const slot = page.locator('.week-track.is-today .week-slot');
+  await slot.press('Enter');
+  await page.locator('#task-title').fill('Morning planning');
+  await page.locator('#save-task').click();
+  const block = page.locator('.week-block');
+  await expect(block).toHaveAttribute('title', /09:00–09:30/);
+  await slot.focus();
+  await page.locator('.week-scroll').evaluate((pane) => {
+    pane.scrollTop = parseFloat(getComputedStyle(pane).getPropertyValue('--hour')) * 10;
+  });
+  await block.focus();
+  await expect(block).toBeFocused();
+  const header = (await page.locator('.week-head').boundingBox())!;
+  expect((await block.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
+
+  await page.getByRole('button', { name: 'Month', exact: true }).click();
+  const cell = page.locator('.month-cell.is-today');
+  const first = cell.locator('.calendar-task').first();
+  await expect(first).toHaveAccessibleName(/Morning planning.*09:00–09:30/);
+  await expect(first.locator('.calendar-end')).toBeHidden();
+  await cell.locator('.month-day-number').click();
+  await expect(page.locator('#calendar-agenda small')).toHaveText(['09:00–09:30', 'Due']);
 });
 
 it('a drop keeps the schedule saved in another tab during the drag', async ({ page, context }) => {

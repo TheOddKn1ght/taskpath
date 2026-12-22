@@ -36,7 +36,7 @@ export const authApi = {
       undefined,
       userId,
     );
-    return result.config === null ? null : validateConfig(result.config);
+    return result?.config === null ? null : validateConfig(result?.config);
   },
   async setup(input: Setup): Promise<void> {
     await apiRequest('/api/auth/setup', 'POST', input, input.userId);

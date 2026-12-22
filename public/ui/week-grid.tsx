@@ -19,6 +19,7 @@ type Schedule = NonNullable<Task['schedule']>;
 type Gesture = {
   x: number;
   y: number;
+  originMinute: number;
   block: Block;
   day: string;
   resize: boolean;
@@ -28,6 +29,7 @@ type Gesture = {
   next?: Schedule;
 };
 const pct = (minute: number) => minute / 14.4 + '%';
+const gridMinute = (y: number, rect: DOMRect) => ((y - rect.top) * 1440) / rect.height;
 const hours = Array.from({ length: 24 }, (_, i) => clock(i * 60));
 const clamp = (n: number, max: number) => Math.max(0, Math.min(n, max));
 
@@ -89,6 +91,15 @@ export function WeekGrid({
   const current = minutes(timeLabel);
   const thisWeek = days.includes(today);
   useLayoutEffect(() => {
+    const pane = scroll.current!;
+    const header = pane.firstElementChild!;
+    const resize = new ResizeObserver(() => {
+      pane.style.scrollPaddingTop = header.clientHeight + 6 + 'px';
+    });
+    resize.observe(header);
+    return () => resize.disconnect();
+  }, []);
+  useLayoutEffect(() => {
     const pane = scroll.current!,
       body = grid.current!,
       hoursHeight = pane.clientHeight - pane.firstElementChild!.clientHeight;
@@ -108,7 +119,8 @@ export function WeekGrid({
   }
   function begin(block: Block, day: string, x: number, y: number, resize: boolean, touch: boolean) {
     if (block.reminder) return;
-    const g: Gesture = { block, day, x, y, resize, touch, active: false };
+    const originMinute = gridMinute(y, grid.current!.getBoundingClientRect());
+    const g: Gesture = { block, day, x, y, originMinute, resize, touch, active: false };
     gesture.current = g;
     if (touch)
       g.timer = window.setTimeout(() => {
@@ -131,12 +143,14 @@ export function WeekGrid({
       g.active = true;
       suppress.current = true;
     }
+    g.x = x;
+    g.y = y;
     const rect = grid.current!.getBoundingClientRect(),
       pane = scroll.current!.getBoundingClientRect();
     const col = Math.floor(((x - rect.left) * days.length) / rect.width);
     const { task } = g.block,
       original = task.schedule!;
-    const delta = Math.round(((y - g.y) * 96) / rect.height) * 15;
+    const delta = Math.round((gridMinute(y, rect) - g.originMinute) / 15) * 15;
     if (
       !days[col] ||
       y < Math.max(rect.top, pane.top + scroll.current!.firstElementChild!.clientHeight) ||
@@ -156,8 +170,9 @@ export function WeekGrid({
       : { start: targetDay + 'T' + clock((target + 1440) % 1440), duration: original.duration };
     setPreview({ task, schedule: g.next });
   }
-  function finish() {
+  function finish(x: number, y: number) {
     const g = gesture.current;
+    if (g?.active) move(x, y);
     cancel();
     if (!g?.next) return;
     const task = g.block.task;
@@ -183,16 +198,22 @@ export function WeekGrid({
     function escape(e: KeyboardEvent) {
       if (e.key === 'Escape') cancel();
     }
+    function followScroll() {
+      const g = gesture.current;
+      if (g?.active) move(g.x, g.y);
+    }
     pane.addEventListener('touchmove', preventScroll, { passive: false });
+    window.addEventListener('scroll', followScroll, true);
     window.addEventListener('keydown', escape);
     window.addEventListener('blur', cancel);
     return () => {
       clearTimeout(gesture.current?.timer);
       pane.removeEventListener('touchmove', preventScroll);
+      window.removeEventListener('scroll', followScroll, true);
       window.removeEventListener('keydown', escape);
       window.removeEventListener('blur', cancel);
     };
-  }, []);
+  }, [days]);
   return (
     <>
       {error && (
@@ -216,7 +237,7 @@ export function WeekGrid({
           if (e.pointerType !== 'touch' && gesture.current) move(e.clientX, e.clientY);
         }}
         onPointerUp={(e) => {
-          if (e.pointerType !== 'touch') finish();
+          if (e.pointerType !== 'touch') finish(e.clientX, e.clientY);
         }}
         onPointerCancel={(e) => {
           if (e.pointerType !== 'touch') cancel();
@@ -244,7 +265,7 @@ export function WeekGrid({
             suppress.current = true;
             cancel();
             step(t.clientX < origin.x ? 1 : -1);
-          } else finish();
+          } else finish(t.clientX, t.clientY);
         }}
       >
         <div className="week-head">

@@ -337,6 +337,16 @@ export function queueChange(
       : undefined;
   if (!task) throw new Error('That task no longer exists.');
   task = { ...task };
+  const guarded = 'expectedChangeId' in input;
+  const undoing = guarded && method === 'PATCH' && route?.name === 'task' && task.status === 'done';
+  const restoring = method === 'POST' && route?.name === 'restore' && task.deletedAt;
+  if (
+    guarded &&
+    ((!undoing && !restoring) ||
+      typeof input.expectedChangeId !== 'string' ||
+      input.expectedChangeId !== board.changeIds[task.id])
+  )
+    throw new Error('Can’t undo because this task has changed.');
   const oldStatus = task.status,
     oldReminder = task.reminderAt;
   const action = route?.name === 'task' ? undefined : route?.name;
@@ -349,7 +359,10 @@ export function queueChange(
     throw new Error('Restore this archived task before changing it.');
   if ('reminderAt' in input && input.reminderAt != null)
     input = { ...input, reminderAt: timestamp(input.reminderAt) };
-  if (method === 'DELETE') task.deletedAt = editedAt;
+  if (undoing) {
+    const { status, position, plannedDay, plannedWeek } = input;
+    Object.assign(task, { status, position, plannedDay, plannedWeek, completedAt: null });
+  } else if (method === 'DELETE') task.deletedAt = editedAt;
   else if (action === 'restore') task.deletedAt = null;
   else if (action === 'archive') task.archivedAt = editedAt;
   else if (action === 'unarchive') {
@@ -418,7 +431,7 @@ export function queueChange(
   }
   if (task.status === 'done' || task.archivedAt || task.deletedAt) pauseTracking(task, time);
   validate(task);
-  if (reminderIsToday(task, board.day, board.timezone)) {
+  if (!undoing && reminderIsToday(task, board.day, board.timezone)) {
     if (
       !creating &&
       !action &&
@@ -431,6 +444,7 @@ export function queueChange(
     task.plannedWeek = board.week;
   }
   if (
+    !undoing &&
     !task.archivedAt &&
     (creating ||
       oldStatus !== task.status ||
@@ -470,13 +484,25 @@ export function queueChange(
     task.reminderToken = task.reminderAt ? crypto.randomUUID() : null;
   task.updatedAt = editedAt;
   const change = { changeId: crypto.randomUUID(), editedAt, task };
+  const result: MutationResult = { task, ok: true, changeId: change.changeId };
+  if (action === 'archive') result.undo = [{ id: task.id, changeId: change.changeId }];
+  if (!creating && oldStatus !== 'done' && task.status === 'done') {
+    // Let project() reapply rollovers and reminders to the original saved rank.
+    const original =
+      record.pending.findLast((c) => c.task.id === task.id)?.task ??
+      record.board.rows.find((t) => t.id === task.id)!;
+    const { status, position, plannedDay, plannedWeek } = original;
+    result.undoCompletion = {
+      expectedChangeId: change.changeId,
+      status,
+      position,
+      plannedDay,
+      plannedWeek,
+    };
+  }
   record.pending.push(change);
   record.lastEdit = time;
-  return {
-    task,
-    ok: true,
-    ...(action === 'archive' ? { undo: [{ id: task.id, changeId: change.changeId }] } : {}),
-  };
+  return result;
 }
 
 // A batch becomes one IndexedDB commit; each task keeps its own encrypted sync operation.

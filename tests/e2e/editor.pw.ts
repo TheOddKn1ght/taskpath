@@ -72,6 +72,134 @@ test('keyboard save validates and keeps the task and pending tag offline', async
   await expect(page.getByRole('button', { name: 'Remove tag review' })).toBeVisible();
 });
 
+test('tag search picks the exact name and lets Down reach the first partial match', async ({
+  page,
+}) => {
+  await page.locator('#new-task').click();
+  await page.locator('#task-title').fill('Trip prep');
+  const tag = page.locator('#task-tag-input');
+  for (const name of ['at-home', 'home']) {
+    await tag.fill(name);
+    await tag.press('Enter');
+  }
+  await page.locator('#save-task').click();
+  await expect(page.locator('#task-dialog')).toHaveCount(0);
+  await page.locator('#new-task').click();
+  await page.locator('#browse-tags').click();
+  const picker = page.getByRole('dialog', { name: 'Tags' });
+  const search = picker.getByRole('searchbox');
+  await expect(search).toBeFocused();
+  await search.fill(' HOME ');
+  await search.press('Enter');
+  await expect(picker.getByRole('option', { name: 'home', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(picker.getByRole('option', { name: 'at-home' })).toHaveAttribute(
+    'aria-selected',
+    'false',
+  );
+  await search.fill('hom');
+  await search.press('ArrowDown');
+  await expect(picker.getByRole('option', { name: 'at-home' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#browse-tags')).toBeFocused();
+  await expect(page.locator('#task-tags button')).toHaveAccessibleName('Remove tag home');
+});
+
+test.describe('planning away from the workspace time zone', () => {
+  const day = (timeZone?: string) => new Date().toLocaleDateString('en-CA', { timeZone });
+  test.use({
+    timezoneId: day('Pacific/Pago_Pago') === day() ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago',
+  });
+  test('Today in the due date picker agrees with the date assigned by the board', async ({
+    page,
+  }) => {
+    await page.locator('#new-task').click();
+    await page.locator('#task-schedule summary').click();
+    await page.getByRole('checkbox', { name: 'Due date' }).check();
+    const due = page.getByRole('button', { name: /^Due date:/ });
+    const today = (await due.innerText()).trim();
+    await due.click();
+    const picker = page.getByRole('dialog', { name: 'Due date' });
+    await expect(picker.locator('[aria-current="date"]')).toHaveAccessibleName(today);
+    await picker.getByRole('button', { name: 'Tomorrow' }).click();
+    const field = picker.getByLabel('Date (YYYY-MM-DD)');
+    const tomorrow = new Date(Date.parse(today + 'T00:00:00Z') + 86400000)
+      .toISOString()
+      .slice(0, 10);
+    await expect(field).toHaveValue(tomorrow);
+    await picker.getByRole('button', { name: 'Today' }).click();
+    await field.press('Enter');
+    await expect(due).toHaveText(today);
+  });
+});
+
+test('phone picker keeps errors visible and Enter applies a corrected time only to the draft', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.locator('#new-task').click();
+  await page.locator('#task-title').fill('Weekly call');
+  await page.locator('#task-schedule summary').click();
+  const reminder = page.getByRole('button', { name: /^Remind me:/ });
+  await reminder.click();
+  const picker = page.getByRole('dialog', { name: 'Remind me' });
+  const date = picker.getByLabel('Date (YYYY-MM-DD)');
+  const time = picker.getByLabel('Time (HH:mm)');
+  const apply = picker.getByRole('button', { name: 'Apply' });
+  await picker.getByRole('button', { name: 'Tomorrow' }).click();
+  await apply.click();
+  await expect(time).toBeFocused();
+  await expect(time).toHaveAttribute('aria-invalid', 'true');
+  await expect(time).toBeInViewport({ ratio: 1 });
+  const error = picker.getByRole('alert');
+  await expect(error).toBeInViewport({ ratio: 1 });
+  const box = (await error.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan((await apply.boundingBox())!.y);
+  await date.fill('2099-12-29');
+  await time.fill('17:42');
+  await expect(error).toHaveCount(0);
+  for (const name of ['Hour 17', 'Minute 42']) {
+    const option = picker.getByRole('option', { name });
+    await expect(option).toHaveAttribute('aria-selected', 'true');
+    await expect(option).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize({ width: 320, height: 260 });
+  await expect(time).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await time.press('Enter');
+  await expect(picker).toHaveCount(0);
+  await expect(reminder).toBeFocused();
+  await expect(reminder).toHaveText('2099-12-29 · 17:42');
+  await expect(page.locator('#task-title')).toHaveValue('Weekly call');
+});
+
+test('a collapsed invalid schedule opens on save and keeps the draft for correction', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.locator('#new-task').click();
+  await page.locator('#task-title').fill('Write up minutes');
+  const schedule = page.locator('#task-schedule summary');
+  await schedule.click();
+  await page.getByRole('button', { name: /^Scheduled start:/ }).click();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  const duration = page.getByRole('spinbutton', { name: 'Duration (minutes)' });
+  await duration.fill('0');
+  await schedule.click();
+  const save = page.locator('#save-task');
+  await save.click();
+  await expect(duration).toBeFocused();
+  await expect(duration).toBeInViewport({ ratio: 1 });
+  await expect(duration).toHaveAccessibleDescription(/whole minutes/);
+  await expect(page.locator('#duration-error')).toBeInViewport({ ratio: 1 });
+  await duration.fill('15');
+  await save.click();
+  await expect(page.getByRole('button', { name: 'Write up minutes', exact: true })).toBeVisible();
+});
+
 test('two tabs preserve independent edits and ask before replacing newer notes', async ({
   page,
   context,

@@ -17,6 +17,7 @@ export function Toast({
       {undo && (
         <button
           id="toast-action"
+          aria-keyshortcuts="Control+Z Meta+Z"
           className="text-on-toast text-[12px] p-[3px] underline underline-offset-[3px]"
           onClick={undo}
         >

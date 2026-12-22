@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Board } from '../types.js';
+import { plannedToday } from './store';
 
-export function DayComplete() {
+export function DayComplete({ board }: { board: Board }) {
   const [burst, setBurst] = useState(0);
   const layer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (burst && board.tasks.some((task) => plannedToday(task, board.day))) setBurst(0);
+  }, [board, burst]);
   useEffect(() => {
     const celebrate = () => setBurst((n) => n + 1);
     window.addEventListener('taskpath:day-complete', celebrate);

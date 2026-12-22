@@ -1,3 +1,4 @@
+import { queueChange } from '../public/offline-model';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { ClientStore as Store, calendar } from './client-helpers';
 
@@ -111,4 +112,118 @@ test('malformed data is rejected without writing rows', () => {
     expect(() => store.create(input)).toThrow();
   }
   expect(store.board().tasks).toEqual([]);
+});
+
+test('undo completion restores the original slot, preserving paused time and hidden neighbors', () => {
+  store.create({ title: 'First', status: 'week' });
+  const task = store.create({ title: 'Second', status: 'week', category: 'work' });
+  store.create({ title: 'Third', status: 'week', category: 'personal' });
+  store.create({ title: 'Fourth', status: 'week', category: 'work' });
+  const path = '/api/tasks/' + task.id;
+  const start = now.getTime() + 100;
+  queueChange(store.record, path + '/timer', 'POST', { action: 'start' }, start);
+  const { undoCompletion } = queueChange(
+    store.record,
+    path,
+    'PATCH',
+    { status: 'done' },
+    start + 63000,
+  );
+  expect(undoCompletion).toMatchObject({
+    status: 'week',
+    expectedChangeId: store.board().changeIds[task.id],
+    position: task.position,
+  });
+  expect(store.update(task.id, undoCompletion)).toMatchObject({
+    completedAt: null,
+    status: 'week',
+    timeTracking: { elapsedMs: 63000, startedAt: null },
+  });
+  expect(column('week')).toEqual(['First', 'Second', 'Third', 'Fourth']);
+});
+
+test('moving a neighboring task does not prevent undoing completion', () => {
+  const tasks = ['First', 'Second', 'Third', 'Fourth'].map((title) => store.create({ title }));
+  const { undoCompletion } = queueChange(
+    store.record,
+    '/api/tasks/' + tasks[1].id,
+    'PATCH',
+    { status: 'done' },
+    now.getTime(),
+  );
+  store.update(tasks[2].id, { status: 'week' });
+  store.update(tasks[1].id, undoCompletion);
+  expect(column('later')).toEqual(['First', 'Second', 'Fourth']);
+});
+
+test('undo keeps the order of carried tasks and honors midnight and week rollover', () => {
+  store.create({ title: 'Weekly', status: 'week' });
+  store.create({ title: 'Yesterday', status: 'today' });
+  const task = store.create({ title: 'Also yesterday', status: 'today' });
+  const complete = () =>
+    queueChange(store.record, '/api/tasks/' + task.id, 'PATCH', { status: 'done' }, now.getTime())
+      .undoCompletion;
+  const receipt = complete();
+  now = new Date('2026-09-04T10:00:00Z');
+  store.update(task.id, receipt);
+  expect(column('week')).toEqual(['Weekly', 'Yesterday', 'Also yesterday']);
+  store.update(task.id, complete());
+  expect(column('week')).toEqual(['Weekly', 'Yesterday', 'Also yesterday']);
+  const previousWeek = complete();
+  now = new Date('2026-09-07T10:00:00Z');
+  store.update(task.id, previousWeek);
+  expect(column('later')).toEqual(['Weekly', 'Yesterday', 'Also yesterday']);
+});
+
+test('an overnight Undo lets the original reminder bring the task into Today', () => {
+  const task = store.create({
+    title: 'Dentist',
+    status: 'later',
+    reminderAt: '2026-09-04T11:00:00Z',
+  });
+  const { undoCompletion } = queueChange(
+    store.record,
+    '/api/tasks/' + task.id,
+    'PATCH',
+    { status: 'done' },
+    now.getTime(),
+  );
+  now = new Date('2026-09-04T09:00:00Z');
+  store.update(task.id, undoCompletion);
+  expect(column('today')).toEqual(['Dentist']);
+  expect(column('later')).toEqual([]);
+});
+
+test('a later edit or a second completion invalidates an earlier undo without adding a write', () => {
+  const task = store.create({ title: 'Original', status: 'today' });
+  const { undoCompletion } = queueChange(
+    store.record,
+    '/api/tasks/' + task.id,
+    'PATCH',
+    { status: 'done' },
+    now.getTime(),
+  );
+  store.update(task.id, { title: 'Edited' });
+  expect(() => store.update(task.id, undoCompletion)).toThrow('task has changed');
+  store.update(task.id, { status: 'week' });
+  store.update(task.id, { status: 'done' });
+  const count = store.record.pending.length;
+  expect(() => store.update(task.id, undoCompletion)).toThrow('task has changed');
+  expect(store.record.pending).toHaveLength(count);
+  expect(column('done')).toEqual(['Edited']);
+});
+
+test('Undo cannot restore a newer deletion of the same task', () => {
+  const task = store.create({ title: 'Draft' });
+  const path = '/api/tasks/' + task.id;
+  const remove = () => queueChange(store.record, path, 'DELETE', {}, now.getTime()).changeId;
+  const restore = (expectedChangeId: string) =>
+    queueChange(store.record, path + '/restore', 'POST', { expectedChangeId }, now.getTime());
+  const first = remove();
+  restore(first);
+  const second = remove();
+  expect(() => restore(first)).toThrow('task has changed');
+  expect(column('later')).toEqual([]);
+  restore(second);
+  expect(column('later')).toEqual(['Draft']);
 });

@@ -57,7 +57,7 @@ test('JSON errors preserve status and server messages with safe proxy fallbacks'
     ],
   ] as const) {
     fetchMock.mockResolvedValueOnce(response);
-    const error = await apiRequest('/api/auth/login', 'POST', {}, null).catch(
+    const error = await apiRequest('/api/sync', 'POST', {}, null).catch(
       (error) => error as unknown,
     );
     expect(error).toBeInstanceOf(RequestError);

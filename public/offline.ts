@@ -669,8 +669,12 @@ export async function offlineRequest(path: string, method = 'GET', input?: unkno
     if (route?.name === 'profile' || route?.name === 'tags') {
       const managing = route.name === 'tags';
       if (managing && method !== 'POST') throw new Error('Use POST to manage tags.');
-      if (managing && !record.syncComplete)
-        throw new Error('Wait for the initial download before managing tags.');
+      if (!record.syncComplete)
+        throw new Error(
+          managing
+            ? 'Wait for the initial download before managing tags.'
+            : 'Wait for the initial download before changing your nickname.',
+        );
       const result = managing ? queueTagManagement(record, body) : null;
       const nickname = managing ? record.board.nickname || '' : normalizeNickname(body.nickname);
       const savedTags = result?.savedTags ?? record.board.savedTags ?? [];

@@ -150,8 +150,12 @@ export interface ArchiveReceipt {
 }
 export interface MutationResult {
   ok: boolean;
+  changeId: string;
   task: Task;
   undo?: ArchiveReceipt[];
+  undoCompletion?: Pick<Task, 'status' | 'position' | 'plannedDay' | 'plannedWeek'> & {
+    expectedChangeId: string;
+  };
 }
 export interface ArchiveResult {
   archived: number;

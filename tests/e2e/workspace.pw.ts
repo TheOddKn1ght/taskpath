@@ -43,6 +43,14 @@ test('quick entry survives navigation without stealing focus and clears on lock'
   await expect(later.locator('.quick-add-trigger')).toBeVisible();
   await later.locator('.quick-add-trigger').click();
   await expect(input).toHaveValue('');
+  await input.fill('Write the brief');
+  await input.evaluate((field: HTMLInputElement) => {
+    field.form!.requestSubmit();
+    document.getElementById('focus-today')!.focus();
+  });
+  await expect(later.locator('.task-title')).toHaveText('Write the brief');
+  await expect(input).toHaveValue('');
+  await expect(page.locator('#focus-today')).toBeFocused();
 });
 
 test('private filters survive Back inside the workspace but stay out of history and clear on reload', async ({
@@ -205,4 +213,114 @@ test('statistics keep planning and deadline counts together across screen sizes'
       width,
     );
   }
+});
+
+test('offline completion can be undone from Today focus without disturbing text editing', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await context.setOffline(true);
+  await page.locator('#focus-today').click();
+  const today = page.locator('.column.today');
+  await today.locator('.quick-add-trigger').click();
+  const input = today.locator('.quick-add input');
+  for (const title of ['Read', 'Reply', 'Review']) {
+    await input.fill(title);
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+  }
+  const titleButtons = today.locator('.task-title');
+  await today.getByRole('button', { name: 'Complete Reply', exact: true }).press('Space');
+  await expect(titleButtons).toHaveText(['Read', 'Review']);
+  await expect(today.getByRole('button', { name: 'Complete Review', exact: true })).toBeFocused();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Control+z');
+  await expect(titleButtons).toHaveText(['Read', 'Reply', 'Review']);
+  await today.getByRole('button', { name: 'Complete Read', exact: true }).click();
+  await expect(titleButtons).toHaveText(['Reply', 'Review']);
+  await input.press('Control+z');
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(titleButtons).toHaveText(['Read', 'Reply', 'Review']);
+  await expect(page.locator('#save-status')).toContainText('7 changes saved');
+  for (const title of ['Read', 'Reply', 'Review']) {
+    const complete = today.getByRole('button', { name: 'Complete ' + title, exact: true });
+    await complete.press('Space');
+    await expect(complete).toHaveCount(0);
+  }
+  await expect(today).toBeFocused();
+  await expect(page.locator('.day-complete')).toContainText('All done for today!');
+  await page.keyboard.press('Meta+z');
+  await expect(titleButtons).toHaveText(['Review']);
+  await expect(page.locator('.day-complete')).toBeEmpty();
+});
+
+test('card details open the editor and a selected tag toggles off without losing category', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    location.hash = '#board?category=work&tag=paperwork';
+  });
+  await expect(page.locator('#tag-filter')).toHaveText('paperwork');
+  await addTask(page, 'Submit invoice', true);
+  const card = page.getByRole('article', { name: /Submit invoice/ });
+  await card.locator('.task-date').click();
+  await expect(page.locator('#task-title')).toHaveValue('Submit invoice');
+  await page.locator('#task-notes').fill('Attach the signed copy');
+  for (const tag of ['billing', 'finance']) {
+    await page.locator('#task-tag-input').fill(tag);
+    await page.locator('#task-tag-input').press('Enter');
+  }
+  await page.locator('#save-task').click();
+  await card.locator('.task-notes').click();
+  await expect(page.locator('#task-notes')).toHaveValue('Attach the signed copy');
+  await page.keyboard.press('Escape');
+  const tag = card.getByRole('button', { name: 'Filter by tag paperwork' });
+  await expect(tag).toHaveAttribute('aria-pressed', 'true');
+  await tag.click();
+  await expect(page.locator('#tag-filter')).toHaveText('All tags');
+  await expect(page.locator('#category-filter')).toHaveText('Work');
+  await expect(card.getByRole('button', { name: 'Filter by tag finance' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(card.getByRole('button', { name: 'View all 3 tags' })).toHaveText('+1');
+});
+
+test('Time shows running timers hidden by filters and Undo leaves them paused', async ({
+  page,
+}) => {
+  await addTask(page, 'Edit copy');
+  const nav = page.locator('[data-view="time"]');
+  await nav.click();
+  await page
+    .getByRole('combobox', { name: 'Add task to track' })
+    .selectOption({ label: 'Edit copy' });
+  await page.getByRole('button', { name: 'Add to tracking' }).click();
+  await page.getByRole('button', { name: 'Start timer for Edit copy' }).click();
+  await page.locator('[data-view="board"]').click();
+  await expect(nav).toHaveAccessibleDescription('1 running timer');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await nav.click();
+  const search = page.getByRole('searchbox', { name: 'Find a task' });
+  await search.fill('absent');
+  const show = page.getByRole('button', { name: 'Show all timers' });
+  await expect(show).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = '#time?category=work&tag=paperwork';
+  });
+  await expect(page.locator('#tag-filter')).toHaveText('paperwork');
+  await show.click();
+  await expect(search).toHaveValue('');
+  await expect(page.locator('#tag-filter')).toHaveText('All tags');
+  await expect(page.locator('#category-filter')).toHaveText('All tasks');
+  await expect(page.locator('.time-task')).toBeFocused();
+  await page.getByRole('button', { name: 'Complete task Edit copy', exact: true }).click();
+  await expect(nav).toHaveAccessibleDescription('');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Resume timer for Edit copy' })).toBeVisible();
+  await expect(nav).toHaveAccessibleDescription('');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

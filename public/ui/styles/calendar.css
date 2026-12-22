@@ -255,6 +255,7 @@
 }
 
 .calendar-task.is-chip {
+  container-type: inline-size;
   padding: 4px 6px;
   border-radius: 7px;
 }
@@ -266,6 +267,11 @@
 }
 .calendar-task.is-chip small {
   font-size: 10px;
+}
+@container (width < 74px) {
+  .calendar-end {
+    display: none;
+  }
 }
 .calendar-task.is-overdue,
 .week-block.is-overdue {
@@ -308,6 +314,8 @@
 }
 
 .calendar-day-header h3 {
+  flex: 1;
+  margin: 0;
   font-size: 13px;
   font-weight: 550;
 }
@@ -376,11 +384,12 @@
     padding-inline: 18px;
   }
   .calendar-step .icon-button,
-  .calendar-add.icon-button {
+  .calendar-day-header .icon-button {
     width: 44px;
     height: 44px;
   }
-  .calendar-step .secondary-button {
+  .calendar-step .secondary-button,
+  .calendar-add {
     min-height: 44px;
   }
   .month-grid {
@@ -487,6 +496,9 @@
 }
 .week-day h3 button:hover {
   background: var(--hover);
+}
+.week-day h3 button:focus-visible {
+  outline-offset: -2px;
 }
 .week-day strong {
   display: grid;
@@ -759,6 +771,9 @@
 }
 
 @media (max-width: 360px) {
+  .calendar-add svg {
+    display: none;
+  }
   .calendar-view .segmented button {
     padding-inline: 4px;
   }

@@ -1,12 +1,3 @@
-@media (min-width: 1400px) {
-  .column {
-    min-height: 500px;
-  }
-  .task-list {
-    min-height: 366px;
-  }
-}
-
 @media (max-width: 1000px) {
   main {
     padding-inline: 24px;
@@ -53,12 +44,6 @@
   .board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
-  }
-  .column {
-    min-height: 320px;
-  }
-  .task-list {
-    min-height: 186px;
   }
 }
 

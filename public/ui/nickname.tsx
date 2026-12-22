@@ -3,7 +3,15 @@ import { selectedAccount } from '../offline.js';
 import { Dialog } from './dialog';
 import { mutate, message } from './store';
 import { UserId } from './user-id';
-export function Nickname({ initial, close }: { initial: string; close: () => void }) {
+export function Nickname({
+  initial,
+  syncComplete,
+  close,
+}: {
+  initial: string;
+  syncComplete: boolean;
+  close: () => void;
+}) {
   const userId = selectedAccount();
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -19,7 +27,7 @@ export function Nickname({ initial, close }: { initial: string; close: () => voi
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || !syncComplete) return;
           setBusy(true);
           setError('');
           try {
@@ -41,21 +49,22 @@ export function Nickname({ initial, close }: { initial: string; close: () => voi
             name="nickname"
             defaultValue={initial}
             maxLength={80}
-            readOnly={busy}
+            readOnly={busy || !syncComplete}
             autoComplete="nickname"
             aria-describedby="nickname-hint"
           />
         </label>
         <p id="nickname-hint" className="schedule-hint">
-          Use up to 40 characters. Taskpath encrypts your nickname and uses it only for your
-          greeting.
+          {syncComplete
+            ? 'Use up to 40 characters. Taskpath encrypts your nickname and uses it only for your greeting.'
+            : 'You can change your nickname once the initial download finishes.'}
         </p>
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
-        <button className="primary-button" disabled={busy}>
+        <button className="primary-button" disabled={busy || !syncComplete}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </form>
