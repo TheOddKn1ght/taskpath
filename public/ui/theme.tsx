@@ -189,7 +189,6 @@ export function ThemeDialog({ close }: { close: () => void }) {
   );
 }
 
-const themeSnapshot = () => document.documentElement.dataset.theme || 'light';
 const appearanceSubscription = (notify: () => void) => {
   const observer = new MutationObserver(notify);
   observer.observe(document.documentElement, {
@@ -198,14 +197,3 @@ const appearanceSubscription = (notify: () => void) => {
   });
   return () => observer.disconnect();
 };
-export function ThemeIcon() {
-  const theme = useSyncExternalStore(appearanceSubscription, themeSnapshot);
-  return (
-    <img
-      src={`/assets/__TASKPATH_RELEASE__/themes/${theme}/favicon.svg`}
-      width={24}
-      height={24}
-      alt=""
-    />
-  );
-}

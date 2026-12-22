@@ -5,6 +5,8 @@ import { TaskSearch } from './search';
 import { emptySearch } from '../search.js';
 import { WorkspaceNav } from './workspace-nav';
 import { WorkspaceHeader } from './workspace-header';
+import { BrandMark } from './brand';
+import { Icon } from './icons';
 import { ReminderPanel } from './reminders';
 import { ArchiveDetails } from './archive-details';
 import { DayComplete } from './day-complete';
@@ -14,7 +16,7 @@ import { getInstallPrompt, subscribeInstall, installApp } from './install';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Task, Status, ArchiveReceipt } from '../types.js';
 import { subscribe, getSnapshot, navigate, mutate, move, refresh, message, columns } from './store';
-import { isUnlocked, lock, offlineRequest, syncAfterCurrent, selectedAccount } from '../offline.js';
+import { isUnlocked, lock, offlineRequest, syncAfterCurrent } from '../offline.js';
 import { Auth, PasswordDialog, changeAccount } from './auth';
 import { Board } from './board';
 import { Files } from './files';
@@ -42,6 +44,7 @@ export function App() {
       {state.phase === 'loading' ? (
         <section id="vault-loading" role="status">
           <h1>
+            <BrandMark />
             taskpath<span>.</span>
           </h1>
           <p className="loading-status">
@@ -172,16 +175,15 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           ))
       )
         return;
-      if (event.key.toLowerCase() === 'n') {
+      if (event.key.toLowerCase() === 'n' && getSnapshot().board) {
         event.preventDefault();
-        if (getSnapshot().route.view !== 'board') navigate({ view: 'board' });
         setEditor({
           task: null,
           status: getSnapshot().route.focus === 'today' ? 'today' : 'later',
         });
       } else if (event.key === '/') {
         event.preventDefault();
-        if (getSnapshot().route.view !== 'files') setSearchOpen(true);
+        if (getSnapshot().route.view !== 'files' && getSnapshot().board) setSearchOpen(true);
         else document.querySelector<HTMLInputElement>('[aria-label="Search files"]')?.focus();
       }
     };
@@ -312,16 +314,11 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
         } catch {}
     };
   }, []);
+  const viewId =
+    route.view === 'archive' || route.view === 'board' ? 'board' : `${route.view}-view`;
   useLayoutEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const view = document.getElementById(
-      route.view === 'files' ||
-        route.view === 'calendar' ||
-        route.view === 'stats' ||
-        route.view === 'time'
-        ? `${route.view}-view`
-        : 'board',
-    );
+    const view = document.getElementById(viewId);
     const animation = view?.animate(
       [
         { opacity: 0, transform: 'translateY(4px)' },
@@ -330,7 +327,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       { duration: 160, easing: 'ease-out' },
     );
     return () => animation?.cancel();
-  }, [route.view]);
+  }, [route.view, viewId]);
   const enabled =
     notifications && 'Notification' in window && Notification.permission === 'granted';
   useEffect(() => {
@@ -376,7 +373,8 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
             window.focus();
             n.close();
             const current = getSnapshot().board?.tasks.find((t) => t.id === taskId);
-            if (alive.current && isUnlocked() && current) edit(current);
+            if (alive.current && isUnlocked() && current && !document.querySelector('#task-dialog'))
+              edit(current);
           };
         } catch {
         } finally {
@@ -423,7 +421,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
         undo,
       });
       notify(
-        `${result.restored} tasks restored.${result.skipped ? ` ${result.skipped} changed since archiving and were skipped.` : ''}`,
+        `${result.restored} task${result.restored === 1 ? '' : 's'} restored.${result.skipped ? ` Skipped ${result.skipped} because they changed since archiving.` : ''}`,
       );
     });
   }
@@ -481,17 +479,49 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       })()
     : 'This week';
   const options = [
+    { icon: 'edit', label: 'Manage tags…', disabled: !board, fn: () => setModal('tags') },
     {
+      icon: 'restore',
+      label: 'Previous task versions…',
+      disabled: !board,
+      fn: () => setModal('history'),
+    },
+    {
+      icon: 'archive',
+      label: `Archive all completed (${completed})`,
+      disabled: !completed,
+      fn: () =>
+        run(async () =>
+          archiveNotice((await mutate('/api/tasks/archive-completed', 'POST')).undo || []),
+        ),
+    },
+    {
+      divider: true,
       icon: enabled ? 'bell-off' : 'bell',
       label: enabled ? 'Turn off desktop notifications' : 'Enable desktop notifications',
       fn: () => run(toggleNotifications),
     },
     { icon: 'bell', label: 'Background reminders…', fn: () => setModal('push') },
-    { icon: 'sun', label: 'Theme and font…', fn: theme },
-    { icon: 'edit', label: 'Manage tags…', fn: () => setModal('tags') },
-    { icon: 'upload', label: 'Import Markdown…', fn: () => setModal('import') },
-    { icon: 'download', label: 'Export Markdown', fn: () => run(() => download(true)) },
-    { icon: 'download', label: 'Export JSON', fn: () => run(() => download(false)) },
+    { icon: 'palette', label: 'Theme and font…', fn: theme },
+    {
+      icon: 'upload',
+      label: 'Import Markdown…',
+      disabled: !board,
+      fn: () => setModal('import'),
+      divider: true,
+    },
+    {
+      icon: 'download',
+      label: 'Export Markdown',
+      disabled: !board,
+      fn: () => run(() => download(true)),
+    },
+    {
+      icon: 'download',
+      label: 'Export JSON',
+      disabled: !board,
+      fn: () => run(() => download(false)),
+    },
     ...(install
       ? [
           {
@@ -504,19 +534,9 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           },
         ]
       : []),
-    { icon: 'restore', label: 'Previous task versions…', fn: () => setModal('history') },
-    { icon: 'lock', label: 'Automatic locking…', fn: () => setModal('auto-lock') },
     { icon: 'help', label: 'How it works', fn: () => setModal('guide') },
-    {
-      icon: 'archive',
-      label: `Archive all completed (${completed})`,
-      disabled: !completed,
-      fn: () =>
-        run(async () =>
-          archiveNotice((await mutate('/api/tasks/archive-completed', 'POST')).undo || []),
-        ),
-    },
-    { icon: 'user', label: 'Nickname…', fn: () => setModal('nickname') },
+    { icon: 'user', label: 'User ID and nickname…', fn: () => setModal('nickname'), divider: true },
+    { icon: 'lock', label: 'Automatic locking…', fn: () => setModal('auto-lock') },
     { icon: 'switch', label: 'Switch account', fn: () => run(changeAccount) },
     { icon: 'key', label: 'Change password…', fn: () => setModal('password') },
     { icon: 'lock', label: 'Lock', fn: () => run(lock) },
@@ -528,11 +548,12 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
         href="#main"
         onClick={(e) => {
           e.preventDefault();
-          document.getElementById('board')?.focus();
-          document.getElementById('board')?.scrollIntoView({ block: 'start' });
+          const target = document.getElementById(viewId) ?? document.getElementById('error-banner');
+          target?.focus({ preventScroll: true });
+          target?.scrollIntoView({ block: 'start' });
         }}
       >
-        Skip to your tasks
+        Skip to content
       </a>
       <main
         id="main"
@@ -541,6 +562,8 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
         <WorkspaceNav
           collapsed={collapsed}
           view={route.view}
+          guide={() => setModal('guide')}
+          lock={() => run(lock)}
           toggleCollapsed={() => {
             setCollapsed(!collapsed);
             try {
@@ -550,12 +573,37 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
         />
         <div className="workspace-content">
           <WorkspaceHeader
+            ready={!!board}
             syncStatus={
               <>
-                <span id="save-status" className="save-status" role="status">
-                  <span className="status-dot" />
+                <span
+                  id="save-status"
+                  className={`save-status ${state.connectionStatus}`}
+                  role="status"
+                >
+                  <Icon
+                    name={
+                      state.connectionStatus === 'synced'
+                        ? 'check-circle'
+                        : state.connectionStatus === 'pending'
+                          ? 'sync'
+                          : 'info'
+                    }
+                  />
                   {state.connection}
                 </span>
+                {state.fileAttention && route.view !== 'files' && (
+                  <a
+                    href="#files"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      navigate({ view: 'files' });
+                      window.scrollTo({ top: 0, behavior: 'instant' });
+                    }}
+                  >
+                    View files
+                  </a>
+                )}
                 {state.authRequired && (
                   <a
                     href="/login"
@@ -581,7 +629,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
             options={options}
           />
           {state.error && (
-            <div id="error-banner" className="error-banner" role="alert">
+            <div id="error-banner" className="error-banner" role="alert" tabIndex={-1}>
               <span>{state.error}</span>
               <button
                 className="subtle-button"
@@ -600,8 +648,8 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
             <aside className="rollover-notice" aria-label="Planning review">
               <p>
                 {rollover.length} unfinished task{rollover.length === 1 ? '' : 's'} moved back for
-                replanning. At midnight, Today returns to This Week; on Monday, unfinished plans
-                return to Later. Calendar: {board?.timezone}.
+                replanning. At midnight, Today tasks return to This Week. On Monday, unfinished
+                plans return to Later. Timezone: {board?.timezone}.
               </p>
               <button
                 type="button"
@@ -680,12 +728,15 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
               }}
             />
           ) : (
-            <section id="board" className="board" aria-busy="true">
-              <p className="loading-message loading-status" role="status">
-                <span className="loading-spinner" />
-                Opening your tasks…
-              </p>
-            </section>
+            !state.error &&
+            !state.authRequired && (
+              <section id="board" className="board" aria-busy="true" tabIndex={-1}>
+                <p className="loading-message loading-status" role="status">
+                  <span className="loading-spinner" />
+                  Opening your tasks…
+                </p>
+              </section>
+            )
           )}
           <footer className="board-footer">
             <p>Plan your week. Pick your day.</p>
@@ -717,6 +768,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           archive={archive}
           notify={notify}
           notifications={toggleNotifications}
+          notificationsEnabled={enabled}
         />
       )}
       {archived && (
@@ -813,7 +865,11 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       {modal === 'guide' && (
         <Dialog id="guide-dialog" title="How it works" onClose={() => setModal(null)}>
           <GuideCopy />
-          <p>Your planning timezone: {board?.timezone}. Weeks begin on Monday.</p>
+          {board && (
+            <p id="guide-timezone">
+              Your planning timezone is {board.timezone}. Weeks begin on Monday.
+            </p>
+          )}
         </Dialog>
       )}
       {board && <DayComplete />}

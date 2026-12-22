@@ -4,8 +4,24 @@
   transform: translateX(-50%);
   box-shadow: 0 4px 20px var(--shadow);
 }
+body:has(.task-card.dragging) #toast {
+  visibility: hidden;
+}
 
-.toast-close {
+#toast {
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-card);
+}
+#toast button {
+  flex: none;
+  min-height: 36px;
+  min-width: 36px;
+}
+#toast-action:focus-visible,
+#toast-close:focus-visible {
+  outline-color: var(--on-toast);
+}
+#toast-close {
   font-size: 20px !important;
   opacity: 0.65;
 }
@@ -16,11 +32,26 @@
   justify-content: space-between;
   gap: 14px;
   padding: 12px 15px;
-  border-radius: 7px;
+  border-radius: var(--radius-card);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
   margin-bottom: 20px;
   background: var(--error-bg);
   color: var(--warning);
   font-size: 12px;
+}
+
+.error-banner button {
+  color: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  flex: none;
+}
+@media (max-width: 760px) {
+  #toast button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .loading-message {

@@ -1,8 +1,10 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { offlineTest as it } from './offline';
 
-test('week slots, dragging and resizing persist offline across desktop and phone', async ({
+it('week slots, dragging and resizing persist offline across desktop and phone', async ({
   page,
   context,
+  disconnect,
   browserName,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -15,7 +17,7 @@ test('week slots, dragging and resizing persist offline across desktop and phone
   await expect(page.locator('#save-status')).toContainText('All changes synced');
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.locator('[data-view="calendar"]').click();
-  await context.setOffline(true);
+  await disconnect();
   const tracks = page.locator('.week-track');
   await expect(tracks).toHaveCount(7);
   const checkAlignment = async (count = 7) => {
@@ -150,4 +152,11 @@ test('week slots, dragging and resizing persist offline across desktop and phone
   await block.click();
   await expect(page.getByRole('spinbutton', { name: 'Duration (minutes)' })).toHaveValue('60');
   await expect(page.getByRole('checkbox', { name: 'Due date', exact: true })).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await page.locator('[data-view="board"]').click();
+  const card = page.locator('.task-card').filter({ hasText: 'Weekly planning' });
+  await expect(card.locator('.task-slot')).toContainText(
+    browserName === 'chromium' ? '10:00' : '09:30',
+  );
+  await expect(card.locator('.task-date')).toHaveCount(0);
 });

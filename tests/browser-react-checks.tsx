@@ -295,9 +295,11 @@ try {
   const title = node<HTMLInputElement>('#task-title');
   title.focus();
   title.setSelectionRange(2, 5);
-  const dialog = node('#task-dialog');
-  dialog.scrollTop = 40;
-  const scroll = dialog.scrollTop;
+  const form = node('#task-form');
+  form.style.maxHeight = '320px';
+  // Keep the selected text fully visible so WebKit need not scroll it back into view.
+  form.scrollTop = 16;
+  const scroll = form.scrollTop;
   await refresh();
   await new Promise((r) => setTimeout(r, 30));
   assert(
@@ -306,7 +308,8 @@ try {
       title.selectionStart === 2 &&
       title.selectionEnd === 5 &&
       document.activeElement === title &&
-      dialog.scrollTop === scroll,
+      scroll > 0 &&
+      form.scrollTop === scroll,
     'external refresh preserves editor draft, DOM, focus, selection and scroll',
   );
   await idle();

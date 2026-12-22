@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import type { Route } from '../types.js';
 import { Icon } from './icons';
-import { ThemeIcon } from './theme';
+import { BrandMark } from './brand';
 import { Select } from './pickers';
 import { navigate } from './store';
 import { WorkspaceMenu, type WorkspaceOption } from './workspace-menu';
 export function WorkspaceHeader({
+  ready,
   route,
   tags,
   greeting,
@@ -18,6 +19,7 @@ export function WorkspaceHeader({
 }: {
   syncStatus: ReactNode;
   openSearch: () => void;
+  ready: boolean;
   route: Route;
   tags: string[];
   greeting: string;
@@ -26,6 +28,7 @@ export function WorkspaceHeader({
   createTask: () => void;
   options: WorkspaceOption[];
 }) {
+  const filtered = !!route.tag || route.category !== 'all';
   return (
     <header
       className={
@@ -34,22 +37,39 @@ export function WorkspaceHeader({
     >
       <div className="app-heading">
         <h1>
+          <BrandMark />
           taskpath<span>.</span>
         </h1>
-        <span id="greeting" className="week-label text-[12px] text-muted whitespace-nowrap">
-          {greeting}
-        </span>
         <span id="week-label" className="week-label text-[12px] text-muted whitespace-nowrap">
+          <Icon name="calendar" />
           {week}
+        </span>
+        <span
+          id="greeting"
+          className="week-label text-[12px] text-muted whitespace-nowrap"
+          title={greeting}
+        >
+          {greeting}
         </span>
       </div>
       <div className="workspace-sync">{syncStatus}</div>
-      <div className="toolbar">
+      <button
+        id="theme-toggle"
+        className="icon-button theme-toggle"
+        aria-label="Choose theme"
+        title="Theme and font"
+        onClick={theme}
+      >
+        <Icon name="palette" />
+      </button>
+      <WorkspaceMenu options={options} />
+      <div className="toolbar" hidden={!ready}>
         <button
           id="open-search"
           type="button"
           className="search"
           aria-label="Search all tasks"
+          aria-keyshortcuts="/"
           onClick={openSearch}
           hidden={route.view === 'files'}
         >
@@ -57,7 +77,7 @@ export function WorkspaceHeader({
           <span>Search tasks…</span>
           <kbd>/</kbd>
         </button>
-        <div className="task-filters">
+        <div className="task-filters" data-category={route.category} data-tagged={!!route.tag}>
           <Select
             id="category-filter"
             label="Filter tasks by category"
@@ -80,17 +100,31 @@ export function WorkspaceHeader({
             ]}
             onChange={(tag) => navigate({ tag }, true)}
           />
+          {filtered && (
+            <button
+              type="button"
+              className="icon-button clear-filters"
+              title="Clear filters"
+              aria-label="Clear filters"
+              onClick={() => {
+                navigate({ category: 'all', tag: '' }, true);
+                document.getElementById('category-filter')?.focus({ preventScroll: true });
+              }}
+            >
+              <Icon name="x" />
+            </button>
+          )}
           {route.view === 'board' && (
             <button
               id="focus-today"
               className="secondary-button"
               aria-label="Focus Today"
-              title="Focus Today"
+              title={route.focus === 'today' ? 'Show the full board' : 'Focus Today'}
               aria-pressed={route.focus === 'today'}
               onClick={() => navigate({ focus: route.focus === 'today' ? undefined : 'today' })}
             >
               <Icon name="focus" />
-              <span>Focus Today</span>
+              <span>{route.focus === 'today' ? 'Full board' : 'Focus Today'}</span>
             </button>
           )}
         </div>
@@ -98,21 +132,14 @@ export function WorkspaceHeader({
           id="new-task"
           className="primary-button"
           aria-label="New task"
+          aria-keyshortcuts="N"
+          title="New task (N)"
           hidden={route.view === 'archive'}
           onClick={createTask}
         >
           <Icon name="plus" />
           New task
         </button>
-        <button
-          id="theme-toggle"
-          className="icon-button theme-toggle"
-          aria-label="Choose theme"
-          onClick={theme}
-        >
-          <ThemeIcon />
-        </button>
-        <WorkspaceMenu options={options} />
       </div>
     </header>
   );

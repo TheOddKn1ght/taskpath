@@ -78,10 +78,10 @@ dialog::backdrop {
 }
 
 .optional {
-  position: absolute;
-  left: 39px;
+  margin-left: 4px;
   color: var(--muted);
   font-size: 11px;
+  font-weight: 400;
 }
 
 .field-row {
@@ -106,6 +106,143 @@ dialog::backdrop {
   display: flex;
   gap: 8px;
   margin-left: auto;
+}
+
+dialog.task-dialog {
+  width: 500px;
+  overscroll-behavior: contain;
+}
+
+dialog.task-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.task-dialog > .dialog-top {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+#task-form {
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-inline: -12px;
+  padding: 0 12px 6px;
+  scroll-padding-block: 8px;
+  scrollbar-width: thin;
+}
+
+.task-dialog .field {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.task-dialog .field :is(input, textarea, button, p) {
+  font-weight: 400;
+}
+
+.task-dialog .tag-field p {
+  margin: 0;
+}
+
+.task-dialog .task-schedule {
+  margin-top: 16px;
+  padding-top: 0;
+}
+
+.task-dialog .task-schedule > summary {
+  padding-block: 14px;
+  color: var(--accent);
+  font-weight: 550;
+  font-size: 13px;
+}
+
+.task-dialog .schedule-fields {
+  margin-top: 0;
+}
+
+.task-dialog .schedule-fields input {
+  min-height: 44px;
+}
+
+.task-dialog .schedule-fields input:disabled {
+  background: var(--column);
+  color: var(--muted);
+}
+
+.task-dialog .schedule-date-toggle:only-child,
+.task-dialog .task-schedule > button {
+  min-height: 44px;
+}
+
+.task-dialog .dialog-actions {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 0;
+}
+
+#form-error {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#task-discard {
+  width: 386px;
+}
+
+#task-conflict > p,
+#task-conflict dl {
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+
+#task-conflict dl {
+  padding: 12px;
+  max-height: 35dvh;
+  overflow: auto;
+  border-radius: var(--radius-field);
+  background: var(--column);
+}
+
+#task-conflict dt {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#task-conflict dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#task-conflict dl > div + div {
+  margin-top: 12px;
+}
+
+.discard-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.discard-actions button {
+  flex: 1;
+}
+
+@media (max-width: 420px) {
+  .discard-actions {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 360px) {
+  .task-dialog #browse-tags {
+    width: 100%;
+  }
 }
 
 .subtle-button {

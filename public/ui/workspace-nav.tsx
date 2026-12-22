@@ -6,49 +6,69 @@ export function WorkspaceNav({
   collapsed,
   view,
   toggleCollapsed,
+  guide,
+  lock,
 }: {
   collapsed: boolean;
   view: Route['view'];
   toggleCollapsed: () => void;
+  guide: () => void;
+  lock: () => void;
 }) {
   return (
     <aside id="sidebar">
-      <button
-        id="sidebar-toggle"
-        className="icon-button"
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        onClick={toggleCollapsed}
-      >
-        <Icon name="sidebar" />
-      </button>
-      <nav aria-label="Workspace">
-        {(Object.keys(views) as (keyof typeof views)[]).map((target) => (
+      <div className="sidebar-inner">
+        <div className="sidebar-heading">
+          <span className="nav-label">Workspace</span>
           <button
-            key={target}
-            data-view={target}
-            aria-label={views[target]}
-            aria-current={view === target ? 'page' : undefined}
-            onClick={() => {
-              navigate({ view: target });
-              if (view !== target && matchMedia('(max-width:760px)').matches)
-                window.scrollTo({ top: 0, behavior: 'instant' });
-            }}
+            id="sidebar-toggle"
+            className="icon-button"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={toggleCollapsed}
           >
-            <Icon name={target === 'time' ? 'clock' : target} />
-            <span className="nav-label">
-              {target === 'time' ? (
-                <>
-                  <span className="time-label-desktop">Time tracking</span>
-                  <span className="time-label-mobile">Time</span>
-                </>
-              ) : (
-                views[target]
-              )}
-            </span>
+            <Icon name="sidebar" />
           </button>
-        ))}
-      </nav>
+        </div>
+        <nav aria-label="Workspace">
+          {(Object.keys(views) as (keyof typeof views)[]).map((target) => (
+            <button
+              key={target}
+              data-view={target}
+              aria-label={views[target]}
+              title={collapsed ? views[target] : undefined}
+              aria-current={view === target ? 'page' : undefined}
+              onClick={() => {
+                navigate({ view: target });
+                window.scrollTo({ top: 0, behavior: 'instant' });
+              }}
+            >
+              <Icon name={target === 'time' ? 'clock' : target} />
+              <span className="nav-label">
+                {target === 'time' ? (
+                  <>
+                    <span className="time-label-desktop">Time tracking</span>
+                    <span className="time-label-mobile">Time</span>
+                  </>
+                ) : (
+                  views[target]
+                )}
+              </span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-tools">
+          <button type="button" onClick={guide} title="How it works" aria-label="How it works">
+            <Icon name="help" />
+            <span className="nav-label">How it works</span>
+          </button>
+          <button type="button" onClick={lock} title="Lock workspace" aria-label="Lock workspace">
+            <Icon name="lock" />
+            <span className="nav-label">Lock workspace</span>
+          </button>
+        </div>
+      </div>
     </aside>
   );
 }

@@ -254,6 +254,43 @@ export function validate(task: unknown): asserts task is Task {
   value.title = value.title.trim();
   value.notes = value.notes.trim();
 }
+
+const editableFields = [
+  'title',
+  'notes',
+  'category',
+  'status',
+  'dueDate',
+  'schedule',
+  'reminderAt',
+  'tags',
+] as const;
+type EditField = (typeof editableFields)[number];
+type Edits = Pick<Task, EditField>;
+
+// Validation canonicalizes tag order and schedule shape. Older tasks may omit an empty schedule.
+function sameValue(a: unknown, b: unknown) {
+  return a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+export function editorPatch(original: Task, draft: Edits, expected = original) {
+  const fields = editableFields.filter((key) => !sameValue(original[key], draft[key]));
+  if (!fields.length) return null;
+  return {
+    ...Object.fromEntries(fields.map((key) => [key, draft[key]])),
+    expected: Object.fromEntries(fields.map((key) => [key, expected[key]])),
+  };
+}
+
+export class TaskEditConflict extends Error {
+  constructor(
+    readonly current: Task,
+    readonly fields: EditField[],
+  ) {
+    super('This task changed while you were editing.');
+  }
+}
+
 export function queueChange(
   record: PlainRecord,
   path: string,
@@ -352,17 +389,19 @@ export function queueChange(
     } else throw new Error('Choose Dismiss or Snooze.');
   } else {
     if (task.deletedAt) throw new Error('That task was deleted.');
-    for (const key of [
-      'title',
-      'notes',
-      'category',
-      'status',
-      'dueDate',
-      'schedule',
-      'reminderAt',
-      'tags',
-    ])
-      if (key in input) Object.assign(task, { [key]: input[key] });
+    const expected = input.expected;
+    if (method === 'PATCH' && expected && typeof expected === 'object') {
+      const current = task;
+      const conflicts = editableFields.filter(
+        (key) =>
+          key in input &&
+          key in expected &&
+          !sameValue(current[key], (expected as Partial<Edits>)[key]) &&
+          !sameValue(current[key], input[key]),
+      );
+      if (conflicts.length) throw new TaskEditConflict(current, conflicts);
+    }
+    for (const key of editableFields) if (key in input) Object.assign(task, { [key]: input[key] });
     if (
       'reminderAt' in input &&
       task.reminderAt !== board.rows.find((t) => t.id === task.id)?.reminderAt

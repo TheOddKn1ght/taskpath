@@ -121,7 +121,8 @@ try {
       if (url.pathname.startsWith('/__qa/'))
         return new Response('Not found', { status: 404, headers });
       // Translate only this launch's cookie into the normal authentication flow.
-      const incoming = new Headers(request.headers);
+      // Bun needs the original request to upgrade a live connection.
+      const incoming = request.headers;
       const value = (incoming.get('cookie') || '')
         .split(';')
         .map((v) => v.trim())
@@ -129,7 +130,7 @@ try {
         ?.slice(cookieName.length + 1);
       incoming.delete('cookie');
       if (value) incoming.set('cookie', sessionCookieName + '=' + value);
-      const response = await app(new Request(request, { headers: incoming }), server);
+      const response = await app(request, server);
       if (response) {
         const cookie = response.headers.get('set-cookie');
         if (cookie)

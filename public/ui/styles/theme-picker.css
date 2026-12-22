@@ -15,12 +15,6 @@
   min-height: 44px;
 }
 
-.theme-toggle img {
-  width: 25px;
-  height: 25px;
-  border-radius: 7px;
-}
-
 .theme-hint {
   color: var(--muted);
   font-size: 13px;

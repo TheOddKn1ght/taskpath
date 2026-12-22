@@ -62,7 +62,8 @@ export function PrivacyCopy() {
         An administrator cannot read your tasks or files from the database alone. Someone
         controlling the server could, however, serve malicious JavaScript that captures an entered
         password or unlocked data. A compromised device or browser extension can also expose it.
-        Only use an instance and devices you trust.
+        Taskpath uses custom encryption that has not been independently audited. Only use an
+        instance and devices you trust.
       </p>
       <h3>Tracking and questions</h3>
       <p>
@@ -93,9 +94,10 @@ export function GuideCopy() {
         phrases to narrow results. Searches stay in memory until you lock or reload.
       </p>
       <p>
-        Keyboard: <kbd>N</kbd> creates a task, <kbd>/</kbd> opens task search, arrow keys select
-        search results, and <kbd>Enter</kbd> opens a task. <kbd>Escape</kbd> closes the current
-        dialog or menu. Shortcuts stay inactive while typing.
+        Press <kbd>N</kbd> for a new task or <kbd>/</kbd> to search when you’re not typing. Use the
+        arrow keys to select a result and <kbd>Enter</kbd> to open it. In the editor, press{' '}
+        <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> to save. Press <kbd>Escape</kbd> to
+        close a dialog or menu.
       </p>
     </div>
   );

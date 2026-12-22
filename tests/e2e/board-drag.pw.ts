@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
+import { offlineTest as it } from './offline';
 
 async function openBoard(page: Page) {
   const { userId } = await (await page.request.get('/test-account?fresh=1')).json();
@@ -21,16 +22,16 @@ async function addTasks(column: Locator, titles: string[]) {
   }
 }
 
-test('board drag previews the saved slot and preserves filtered order offline', async ({
+it('board drag previews the saved slot and preserves filtered order offline', async ({
   page,
-  context,
+  disconnect,
 }) => {
   await openBoard(page);
   const today = page.locator('.column.today');
   const week = page.locator('.column.week');
   const titles = today.locator('.task-title');
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await context.setOffline(true);
+  await disconnect();
   const filter = (category: string) =>
     page.evaluate((category) => {
       location.hash = '#board?category=' + category;
@@ -127,6 +128,8 @@ test('touch handle scrolls the board under a held finger and cancels cleanly', a
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [edge] });
   await expect(preview).toHaveText('One');
   await expect(preview).toBeVisible();
+  await expect(page.locator('#new-task')).toBeHidden();
+  await expect(page.locator('#toast')).toBeHidden();
   // Keep the finger still until a different column scrolls into its drop position.
   await page.waitForFunction(() => !!document.querySelector('.column.week.drag-over'), null, {
     timeout: 5000,
@@ -190,4 +193,98 @@ test('only finishing the full day celebrates and reduced motion keeps the messag
   await page.getByRole('button', { name: 'Complete Last', exact: true }).click();
   await expect(message).toBeVisible();
   expect(await particles.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test('both move menus reorder visible neighbors and clearing filters preserves Today focus', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBoard(page);
+  const today = page.locator('.column.today');
+  const filter = async (category: string) => {
+    await page.evaluate((category) => {
+      location.hash = '#board?focus=today&category=' + category + '&tag=planning';
+    }, category);
+    await expect(page.locator('#category-filter')).toHaveText(
+      category === 'work' ? 'Work' : 'Personal',
+    );
+  };
+  await filter('work');
+  await addTasks(today, ['First']);
+  await filter('personal');
+  await addTasks(today, ['Hidden']);
+  await filter('work');
+  await addTasks(today, ['Last']);
+  await page.keyboard.press('Escape');
+  const titles = today.locator('.task-title');
+  await today.getByRole('button', { name: 'More options for Last' }).click();
+  await page.getByRole('menuitem', { name: 'Move up' }).click();
+  await expect(titles).toHaveText(['Last', 'First']);
+  await today.getByRole('article', { name: /Last/ }).press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+  await page.getByRole('menuitem', { name: 'Move down' }).click();
+  await expect(titles).toHaveText(['First', 'Last']);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('#category-filter')).toBeFocused();
+  await expect(page.locator('#tag-filter')).toHaveText('All tags');
+  await expect(page.locator('.column')).toHaveCount(1);
+  await expect(titles).toHaveText(['First', 'Hidden', 'Last']);
+});
+
+test('phone column navigation keeps drafts, supports cancellation and returns to the header', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBoard(page);
+  const jumps = page.getByRole('navigation', { name: 'Jump to column' });
+  const later = page.locator('.column.later');
+  await jumps.getByRole('button', { name: 'Later' }).click();
+  await expect(later).toBeFocused();
+  await expect(later.locator('.column-header')).toBeInViewport({ ratio: 1 });
+  await later.locator('.quick-add-trigger').click();
+  const draft = later.getByRole('textbox');
+  await draft.fill('Read the report');
+  await jumps.getByRole('button', { name: 'Today' }).click();
+  await expect(page.locator('.column.today')).toBeFocused();
+  await jumps.getByRole('button', { name: 'Later' }).click();
+  await expect(draft).toHaveValue('Read the report');
+  await later.getByRole('button', { name: 'Cancel quick add to Later' }).click();
+  await expect(later.locator('.quick-add-trigger')).toBeFocused();
+  await addTasks(later, ['Call the shop']);
+  await later.getByRole('button', { name: 'New task in Later' }).click();
+  await expect(page.getByRole('button', { name: 'Column: Later', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('[data-view="board"]').click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  const menu = page.getByRole('button', { name: 'Workspace options' });
+  await menu.press('ArrowUp');
+  const lock = page.getByRole('menuitem', { name: 'Lock', exact: true });
+  await expect(lock).toBeFocused();
+  await expect(lock).toBeInViewport({ ratio: 1 });
+  expect((await lock.boundingBox())!.y + (await lock.boundingBox())!.height).toBeLessThanOrEqual(
+    (await page.locator('#sidebar').boundingBox())!.y,
+  );
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+});
+
+test('skip link and keyboard creation stay in the current view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBoard(page);
+  for (const view of ['calendar', 'stats', 'time', 'files', 'archive', 'board']) {
+    await page.locator(`[data-view="${view}"]`).click();
+    const skip = page.getByRole('link', { name: 'Skip to content' });
+    await skip.press('Enter');
+    const target = page.locator(
+      view === 'archive' || view === 'board' ? '#board' : `#${view}-view`,
+    );
+    await expect(target).toBeFocused();
+    if (view === 'calendar') {
+      await page.keyboard.press('n');
+      await expect(page.locator('#task-dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(target).toBeVisible();
+    }
+  }
 });

@@ -22,9 +22,12 @@ import { loadAccount } from '../persistence.js';
 import { errorStatus } from '../errors.js';
 import { getSnapshot, publish, message } from './store';
 import { Dialog } from './dialog';
+import { BrandMark } from './brand';
+import { Icon } from './icons';
+import { UserId } from './user-id';
 const fragment = new URLSearchParams(location.hash.slice(1));
 let token = fragment.get('setup'),
-  invited = fragment.get('user');
+  invited = fragment.get('user')?.trim().toLowerCase() || null;
 if (token) history.replaceState(null, '', location.pathname + location.search);
 export async function initializeAuth() {
   const epoch = getSnapshot().epoch;
@@ -51,10 +54,84 @@ const configuration = async (id: string | null) => {
   if (!id) throw new Error('Select an account first.');
   return authApi.configuration(id);
 };
+function PasswordField({
+  name,
+  label,
+  current = false,
+  busy,
+}: {
+  name: string;
+  label: string;
+  current?: boolean;
+  busy: boolean;
+}) {
+  const field = useRef<HTMLInputElement>(null),
+    [visible, setVisible] = useState(false);
+  const id = name === 'password' ? 'unlock-password' : 'password-' + name,
+    hint = !current && name !== 'confirm';
+  useEffect(() => {
+    const abort = new AbortController(),
+      options = { signal: abort.signal },
+      hide = () => setVisible(false);
+    field.current?.form?.addEventListener('submit', hide, options);
+    document.addEventListener('visibilitychange', hide, options);
+    window.addEventListener(
+      'taskpath-locked',
+      () => {
+        hide();
+        if (field.current) field.current.value = '';
+      },
+      options,
+    );
+    return () => abort.abort();
+  }, []);
+  return (
+    <div className="field">
+      <div className="password-label">
+        <label htmlFor={id}>{label}</label>
+        {hint && (
+          <span id={id + '-hint'} className="password-hint">
+            15–1,024 characters
+          </span>
+        )}
+      </div>
+      <div className="password-entry">
+        <input
+          ref={field}
+          id={id}
+          name={name}
+          data-password
+          type={visible ? 'text' : 'password'}
+          required
+          readOnly={busy}
+          maxLength={name === 'password' ? 2048 : undefined}
+          spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="none"
+          autoComplete={current ? 'current-password' : 'new-password'}
+          aria-describedby={hint ? id + '-hint' : undefined}
+        />
+        <button
+          type="button"
+          disabled={busy}
+          aria-controls={id}
+          aria-label={
+            (visible ? 'Hide ' : 'Show ') +
+            (name === 'confirm' ? 'password confirmation' : label.toLowerCase())
+          }
+          onClick={() => setVisible(!visible)}
+        >
+          {visible ? 'Hide' : 'Show'}
+        </button>
+      </div>
+    </div>
+  );
+}
 export function Auth({ theme, privacy }: { theme: () => void; privacy: () => void }) {
   const form = useRef<HTMLFormElement>(null),
     mounted = useRef(true);
   const [busy, setBusy] = useState(false),
+    [help, setHelp] = useState(false),
     [error, setError] = useState(getSnapshot().error),
     [id, setId] = useState(invited || selectedAccount() || '');
   useEffect(() => {
@@ -83,7 +160,7 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
     try {
       const userId = id.trim().toLowerCase();
       if (!validUserId(userId))
-        throw new Error('Enter the user ID from your invitation, not your nickname.');
+        throw new Error('Enter the full user ID from your invitation. It starts with u_.');
       if (!crypto.subtle)
         throw new Error('Open Taskpath over HTTPS or localhost to use encryption.');
       if (selectedAccount() !== userId) {
@@ -105,9 +182,7 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
         nickname = '';
       if (token) {
         if (config)
-          throw new Error(
-            'This invitation has already been used. Open the normal app URL to sign in.',
-          );
+          throw new Error('This invitation has already been used. Choose “Sign in instead” below.');
         if (!online) throw new Error('Connect to accept your invitation.');
         if (password !== data.get('confirm')) throw new Error('The passwords do not match.');
         nickname = normalizeNickname(data.get('nickname'));
@@ -152,102 +227,151 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
     } catch (error) {
       if (valid()) setError(message(error));
     } finally {
-      for (const input of el.querySelectorAll<HTMLInputElement>('input[type="password"]'))
+      for (const input of el.querySelectorAll<HTMLInputElement>('[data-password]'))
         input.value = '';
       data.delete('password');
       data.delete('confirm');
       if (mounted.current) setBusy(false);
     }
   }
+  const incompleteInvite = !!token && !validUserId(invited);
   return (
     <section id="unlock-screen" className="auth-shell">
       <header className="auth-header">
         <h1>
+          <BrandMark />
           taskpath<span>.</span>
         </h1>
-        <button id="unlock-theme" className="secondary-button" onClick={theme}>
-          Switch theme
+        <button
+          id="unlock-theme"
+          className="secondary-button"
+          onClick={theme}
+          aria-haspopup="dialog"
+        >
+          <Icon name="palette" /> Theme
         </button>
       </header>
       <div className="auth-card">
-        <h2 id="unlock-title">{token ? 'Your private vault' : 'Unlock Taskpath'}</h2>
-        <p>
-          {token
-            ? 'Save your user ID and password. There is no password recovery.'
-            : 'Enter your user ID and vault password. Works offline after your first download.'}
-        </p>
-        <form ref={form} id="unlock-form" onSubmit={submit}>
-          <label className="field">
-            User ID
-            <input
-              id="unlock-user"
-              value={id}
-              onChange={(e) => setId(e.target.value)}
-              readOnly={!!token}
-              required
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={34}
-            />
-          </label>
-          <label className="field">
-            Password
-            <input
-              id="unlock-password"
-              name="password"
-              type="password"
-              required
-              maxLength={2048}
-              autoComplete={token ? 'new-password' : 'current-password'}
-            />
-          </label>
-          {token && (
-            <>
-              <label className="field">
-                Confirm password
-                <input name="confirm" type="password" required autoComplete="new-password" />
-              </label>
-              <label className="field">
-                Nickname (optional)
-                <input name="nickname" maxLength={80} />
-              </label>
-            </>
-          )}
-          <label className="remember-option">
-            <input name="remember" type="checkbox" /> Remember this device
-          </label>
-          <p className="schedule-hint">
-            Anyone using this browser profile may access your tasks when remembered. Otherwise,
-            closing or reloading locks the workspace.
+        <h2 id="unlock-title">{token ? 'Your private vault' : 'Unlock your workspace'}</h2>
+        {incompleteInvite ? (
+          <p role="alert">
+            This invitation is missing a valid user ID. Open the full invitation link or ask the
+            sender for a new one.
           </p>
-          {error && (
-            <p id="unlock-error" className="form-error" role="alert">
-              {error}
+        ) : (
+          <p>
+            {token
+              ? 'Save your user ID and password in a password manager. There’s no password reset.'
+              : 'Use the ID from your invitation. You can work offline after the first sync.'}
+          </p>
+        )}
+        {!incompleteInvite && (
+          <form ref={form} id="unlock-form" onSubmit={submit} aria-labelledby="unlock-title">
+            {token ? (
+              <UserId value={id} setup />
+            ) : (
+              <label className="field">
+                User ID
+                <input
+                  id="unlock-user"
+                  value={id}
+                  onChange={(e) => setId(e.target.value)}
+                  readOnly={busy}
+                  required
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={80}
+                />
+              </label>
+            )}
+            <PasswordField name="password" label="Password" current={!token} busy={busy} />
+            {token && (
+              <>
+                <PasswordField name="confirm" label="Confirm password" busy={busy} />
+                <label className="field">
+                  Nickname (optional)
+                  <input name="nickname" autoComplete="nickname" maxLength={80} readOnly={busy} />
+                </label>
+              </>
+            )}
+            <label className="remember-option">
+              <input
+                name="remember"
+                type="checkbox"
+                disabled={busy}
+                aria-describedby="remember-hint"
+              />{' '}
+              Remember this device
+            </label>
+            <p id="remember-hint">
+              If enabled, anyone using this browser may open your tasks without a password.
             </p>
-          )}
-          <button
-            id="unlock-submit"
-            className="primary-button auth-submit"
-            disabled={busy}
-            aria-busy={busy}
-          >
-            {busy ? (token ? 'Creating vault…' : 'Unlocking…') : token ? 'Create vault' : 'Unlock'}
-          </button>
-          <p role="status" className="sr-only">
-            {busy ? (token ? 'Creating your vault…' : 'Unlocking your workspace…') : ''}
-          </p>
-        </form>
+            {error && (
+              <p id="unlock-error" className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button
+              id="unlock-submit"
+              className="primary-button auth-submit"
+              disabled={busy}
+              aria-busy={busy}
+            >
+              {!busy && <Icon name={token ? 'key' : 'lock'} />}
+              {busy
+                ? token
+                  ? 'Creating vault…'
+                  : 'Unlocking…'
+                : token
+                  ? 'Create vault'
+                  : 'Unlock'}
+            </button>
+            <p role="status" className="sr-only">
+              {busy ? (token ? 'Creating your vault…' : 'Unlocking your workspace…') : ''}
+            </p>
+          </form>
+        )}
       </div>
-      <p className="auth-note">
-        Use 15–1,024 characters. A password manager is recommended. Forgotten passwords cannot be
-        recovered by the server.
-      </p>
-      <div className="privacy-entry">
-        <button className="subtle-button" data-privacy-open onClick={privacy}>
+      <footer className="auth-footer">
+        {token ? (
+          <a href={busy ? undefined : '/'} aria-disabled={busy}>
+            Sign in instead
+          </a>
+        ) : (
+          <button onClick={() => setHelp(true)} aria-haspopup="dialog">
+            Sign-in help
+          </button>
+        )}
+        <button data-privacy-open onClick={privacy} aria-haspopup="dialog">
           Privacy notice
         </button>
-      </div>
+      </footer>
+      {help && (
+        <Dialog id="sign-in-help" title="Sign-in help" onClose={() => setHelp(false)}>
+          <div className="guide-copy">
+            <p>
+              <strong>New to Taskpath?</strong> Ask your administrator for an invitation. Open the
+              link to set up your password.
+            </p>
+            <p>
+              <strong>Need your user ID?</strong> On an unlocked device, open the workspace menu and
+              choose <strong>User ID and nickname</strong>. You can also check your password manager
+              or the original invitation.
+            </p>
+            <p>
+              <strong>Offline?</strong> Use a browser where you’ve already synced your workspace.
+              Keep browser data until all your changes have synced.
+            </p>
+            <p>
+              <strong>Forgot your password?</strong> There’s no password reset or recovery key. If
+              another device can still open your workspace, export your tasks and download your
+              files before locking it.
+            </p>
+          </div>
+        </Dialog>
+      )}
     </section>
   );
 }
@@ -298,7 +422,10 @@ export function PasswordDialog({ close }: { close: () => void }) {
               credential: replacement.credential,
               revision: replacement.config.revision,
             });
-            if (alive.current) close();
+            if (alive.current) {
+              void syncAfterCurrent().catch(() => {});
+              close();
+            }
           } catch (e) {
             if (alive.current)
               setError(
@@ -312,17 +439,9 @@ export function PasswordDialog({ close }: { close: () => void }) {
           }
         }}
       >
-        {(['Current password', 'New password', 'Confirm new password'] as const).map((label, i) => (
-          <label className="field" key={label}>
-            {label}
-            <input
-              name={['current', 'new', 'confirm'][i]}
-              type="password"
-              required
-              autoComplete={i ? 'new-password' : 'current-password'}
-            />
-          </label>
-        ))}
+        <PasswordField name="current" label="Current password" current busy={busy} />
+        <PasswordField name="new" label="New password" busy={busy} />
+        <PasswordField name="confirm" label="Confirm new password" busy={busy} />
         <p className="schedule-hint">
           Other devices must sign in again. Copied decryption keys cannot be revoked. There is no
           password reset.

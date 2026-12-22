@@ -4,6 +4,15 @@
   display: none;
 }
 
+@media (min-width: 761px) {
+  .files-view #main .app-header {
+    grid-template-columns: minmax(150px, 1fr) auto auto 40px 40px;
+  }
+  .files-view #main .toolbar {
+    grid-area: 1 / 3;
+  }
+}
+
 .files-heading {
   display: flex;
   align-items: center;
@@ -33,13 +42,19 @@
   max-width: 400px;
   min-height: 44px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-field);
   background: var(--surface);
   padding: 10px;
 }
 
 .files-status {
   margin: 16px 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.files-status[data-error='true'] {
+  color: var(--warning);
 }
 
 .file-row {
@@ -109,6 +124,11 @@
   margin: 20px auto 0;
 }
 
+.file-preview .secondary-button {
+  min-height: 44px;
+  margin-top: 12px;
+}
+
 .file-preview-close {
   position: absolute;
   right: 16px;
@@ -129,7 +149,7 @@
   padding: 10px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-field);
 }
 
 body.vault-locked #files-view {

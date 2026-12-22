@@ -39,17 +39,25 @@ function contrast(a: string, b: string) {
     y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
-test('new themes define every semantic token and maintain normal text contrast', () => {
+test('all themes define every semantic token and maintain text and checkbox contrast', () => {
   const required = Object.keys(tokens(blocks[0]![2]!)).sort();
-  for (const id of ids) {
-    const t = tokens(blocks.find((m) => m[1] === id)![2]!);
+  for (const [, id = 'light', body] of blocks) {
+    const t = tokens(body!);
     expect(Object.keys(t).sort()).toEqual(required);
     for (const bg of ['paper', 'surface', 'column', 'hover', 'today', 'done']) {
       for (const fg of ['text', 'muted', 'accent', 'warning', 'done-text'])
         expect(contrast(t[fg]!, t[bg]!), `${id} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
-    expect(contrast(t['on-green']!, t.green!)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(t['on-toast']!, t.toast!)).toBeGreaterThanOrEqual(4.5);
+    for (const [fg, bg] of [
+      ['accent', 'selection'],
+      ['warning', 'error-bg'],
+      ['on-green', 'green'],
+      ['on-green', 'green-hover'],
+      ['on-toast', 'toast'],
+    ] as const)
+      expect(contrast(t[fg]!, t[bg]!), `${id} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['check-line']!, t.surface!), id).toBeGreaterThanOrEqual(3);
+    expect(contrast(t['on-green']!, t['done-fill']!), id).toBeGreaterThanOrEqual(3);
   }
 });
 test('all new themes restore before render, follow cross-tab changes and keep system defaults', async () => {

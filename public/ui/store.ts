@@ -1,6 +1,7 @@
 import { parseWorkspaceHash } from '../router.js';
 import { startAutoLock } from '../auto-lock.js';
 import { fileState } from '../file-persistence.js';
+import { fileQueue, syncStatus, type SyncState } from './sync-status';
 import type { Board, Route, Task, MutationResult, ArchiveResult } from '../types.js';
 import {
   lock,
@@ -19,16 +20,12 @@ export const columns = {
   done: 'Done',
 };
 export const boardOrder = ['today', 'week', 'later', 'done'] as const;
-interface Snapshot {
+interface Snapshot extends SyncState, ReturnType<typeof syncStatus> {
   phase: 'loading' | 'locked' | 'unlocked';
   board: Board | null;
   route: Route;
   epoch: number;
   busy: boolean;
-  error: string;
-  connection: string;
-  authRequired: boolean;
-  syncComplete: boolean;
 }
 let snapshot: Snapshot = {
   phase: 'loading',
@@ -38,6 +35,10 @@ let snapshot: Snapshot = {
   busy: false,
   error: '',
   connection: 'Connecting…',
+  connectionStatus: 'pending',
+  taskPending: 0,
+  transfers: null,
+  fileAttention: false,
   authRequired: false,
   syncComplete: false,
 };
@@ -51,6 +52,8 @@ export const subscribe = (fn: () => void) => {
 export const getSnapshot = () => snapshot;
 export function publish(patch: Partial<Snapshot>) {
   snapshot = { ...snapshot, ...patch };
+  if (snapshot.phase === 'unlocked')
+    Object.assign(snapshot, syncStatus(snapshot, navigator.onLine));
   for (const fn of listeners) fn();
 }
 export function navigate(patch: Partial<Route>, replace = false) {
@@ -79,25 +82,21 @@ export function refresh(): Promise<void> {
       const epoch = snapshot.epoch,
         account = selectedAccount();
       try {
-        const board = await offlineRequest('/api/board');
         const local = await localState();
+        // A failed initial sync itself emits a storage notification. Keep this read local.
+        const board = local.board ? await offlineRequest('/api/board') : null;
         if (!isUnlocked() || epoch !== snapshot.epoch || account !== selectedAccount()) continue;
         publish({
           board,
-          error: local.error || '',
+          error:
+            local.error ||
+            (!board && !local.authRequired && (local.online === false || !navigator.onLine)
+              ? 'Connect to download your tasks for the first time.'
+              : ''),
           authRequired: !!local.authRequired,
           syncComplete: !!local.syncComplete,
-          connection: local.authRequired
-            ? `Sign in to sync · ${local.pending.length} pending`
-            : local.error
-              ? `Sync paused · ${local.pending.length} pending`
-              : local.pending.length
-                ? `${local.pending.length} change${local.pending.length === 1 ? '' : 's'} saved on this device`
-                : local.online && !local.syncComplete
-                  ? 'Syncing tasks…'
-                  : local.online
-                    ? 'All changes synced'
-                    : 'Offline · Saved on this device',
+          online: local.online,
+          taskPending: local.pending.length,
         });
       } catch (e) {
         if (epoch === snapshot.epoch && isUnlocked()) publish({ error: message(e) });
@@ -173,16 +172,38 @@ export function startRuntime(immediate: (fn: () => void) => void) {
   const realtime = createRealtime({
     sync: syncAfterCurrent,
     needsRetry: async () => {
-      const files = await fileState();
-      return (
-        !!files.error ||
-        !!files.deletions.length ||
-        Object.values(files.files).some((file) => !!file.pending || !!file.error)
-      );
+      const { failed, pending } = fileQueue(await fileState());
+      return failed || pending > 0;
     },
     localState,
     url: location.href,
   });
+  let fileRead = 0;
+  const refreshFiles = async () => {
+    if (!isUnlocked()) return;
+    const epoch = snapshot.epoch,
+      account = selectedAccount(),
+      read = ++fileRead;
+    const transfers = await fileState(account)
+      .then(fileQueue)
+      .catch(() => ({
+        pending: 0,
+        failed: true,
+      }));
+    if (
+      abort.signal.aborted ||
+      read !== fileRead ||
+      !isUnlocked() ||
+      epoch !== snapshot.epoch ||
+      account !== selectedAccount()
+    )
+      return;
+    if (
+      transfers.pending !== snapshot.transfers?.pending ||
+      transfers.failed !== snapshot.transfers?.failed
+    )
+      publish({ transfers });
+  };
   const locked = () => {
     realtime.pause();
     immediate(() =>
@@ -194,6 +215,11 @@ export function startRuntime(immediate: (fn: () => void) => void) {
         busy: false,
         error: '',
         connection: '',
+        connectionStatus: 'pending',
+        taskPending: 0,
+        online: undefined,
+        transfers: null,
+        fileAttention: false,
         authRequired: false,
         syncComplete: false,
       }),
@@ -201,27 +227,45 @@ export function startRuntime(immediate: (fn: () => void) => void) {
   };
   const opened = () => {
     publish({ phase: 'unlocked', route: readRoute(location.hash) });
+    void refreshFiles();
     void refresh();
     void realtime.resume();
   };
   const foreground = () => {
     if (isUnlocked()) {
+      void refreshFiles();
       void refresh();
       void realtime.resume();
     }
   };
   window.addEventListener('taskpath-locked', locked, options);
   window.addEventListener('taskpath-unlocked', opened, options);
+  window.addEventListener('taskpath-files', refreshFiles, options);
   window.addEventListener(
     'taskpath-storage',
     () => {
+      if (!isUnlocked()) return;
       void refresh();
       void realtime.reconcile();
     },
     options,
   );
   window.addEventListener('focus', foreground, options);
-  window.addEventListener('online', foreground, options);
+  window.addEventListener(
+    'offline',
+    () => {
+      realtime.pause();
+      if (isUnlocked()) publish({ online: false });
+    },
+    options,
+  );
+  window.addEventListener(
+    'online',
+    () => {
+      if (isUnlocked()) void syncAfterCurrent().catch(() => {});
+    },
+    options,
+  );
   window.addEventListener('pagehide', () => realtime.pause(), options);
   document.addEventListener(
     'visibilitychange',

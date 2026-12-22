@@ -2,6 +2,10 @@
 
 Account access is invite-only. The user ID and password are both needed for sign-in. There is no password reset or recovery key, so account administration must not imply that an operator can recover vault content.
 
+Show the same Taskpath mark on the locked screen and in the workspace. During setup, keep the full assigned ID readable on a phone and let the user copy it explicitly. Make it available again in the unlocked User ID and nickname dialog so signing in elsewhere never requires locking the current device. Keep initial focus on the editable nickname. If clipboard access fails, offer manual selection. Put password requirements beside the new password and explain the risk of remembering a device beside the opt-in. Keep passwords masked by default, hide them again when leaving the page and clear them on submission, even after a failed attempt.
+
+A password change revokes the old session. A background sync can fail with an authorization error before the replacement login completes. Queue a fresh sync after that login and any in-flight sync so the current workspace can resume without a reload.
+
 Password derivation happens in the page. The password derives separate authentication and encryption material; the server validates access and stores encrypted task envelopes rather than task plaintext. Wire-format validation is shared with the server through `public/crypto.ts`. Keep format validation strict so malformed or plaintext records cannot silently enter encrypted storage.
 
 Encryption does not hide all metadata. The server needs account and record identifiers, revision information, and limited reminder scheduling data. Treat new server-visible fields as an explicit design decision. Do not send task text or file names merely to simplify a server feature.

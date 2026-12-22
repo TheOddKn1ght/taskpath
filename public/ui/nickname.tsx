@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { selectedAccount } from '../offline.js';
 import { Dialog } from './dialog';
 import { mutate, message } from './store';
+import { UserId } from './user-id';
 export function Nickname({ initial, close }: { initial: string; close: () => void }) {
+  const userId = selectedAccount();
   const [error, setError] = useState(''),
     alive = useRef(true);
   useEffect(
@@ -11,7 +14,7 @@ export function Nickname({ initial, close }: { initial: string; close: () => voi
     [],
   );
   return (
-    <Dialog id="nickname-dialog" title="Your nickname" onClose={close}>
+    <Dialog id="nickname-dialog" title="User ID and nickname" onClose={close}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -27,10 +30,15 @@ export function Nickname({ initial, close }: { initial: string; close: () => voi
       >
         <label className="field">
           Nickname (optional)
-          <input name="nickname" defaultValue={initial} maxLength={80} />
+          <input
+            name="nickname"
+            defaultValue={initial}
+            maxLength={80}
+            aria-describedby="nickname-hint"
+          />
         </label>
-        <p className="schedule-hint">
-          Only used for your greeting. Sign in with your user ID. Stored encrypted in your vault.
+        <p id="nickname-hint" className="schedule-hint">
+          Taskpath encrypts your nickname and uses it only for your greeting.
         </p>
         {error && (
           <p className="form-error" role="alert">
@@ -39,6 +47,14 @@ export function Nickname({ initial, close }: { initial: string; close: () => voi
         )}
         <button className="primary-button">Save</button>
       </form>
+      {userId && (
+        <>
+          <UserId value={userId} />
+          <p className="schedule-hint">
+            Use this ID and your password to sign in on another device.
+          </p>
+        </>
+      )}
     </Dialog>
   );
 }

@@ -27,3 +27,23 @@ h1 {
 h1 span {
   color: var(--brand);
 }
+
+.app-heading h1,
+#vault-loading h1 {
+  display: flex;
+  align-items: center;
+}
+.app-heading .brand-mark,
+#vault-loading .brand-mark {
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
+}
+.app-header > .icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+.app-header > .icon-button[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--accent);
+}

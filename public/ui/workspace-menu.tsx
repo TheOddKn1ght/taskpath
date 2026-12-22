@@ -4,6 +4,7 @@ export interface WorkspaceOption {
   label: string;
   icon: string;
   disabled?: boolean;
+  divider?: boolean;
   fn: () => void;
 }
 export function WorkspaceMenu({ options }: { options: WorkspaceOption[] }) {
@@ -18,6 +19,7 @@ export function WorkspaceMenu({ options }: { options: WorkspaceOption[] }) {
           type="button"
           role="menuitem"
           key={option.label}
+          className={option.divider ? 'menu-divider' : undefined}
           disabled={option.disabled}
           onClick={option.fn}
         >

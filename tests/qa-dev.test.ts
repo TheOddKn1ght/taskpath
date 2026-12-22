@@ -56,6 +56,21 @@ test('QA bootstrap is private, one-use, and retains normal auth with isolated co
         r.json(),
       );
     expect((await status(cookie.split(';')[0])).userId).toBe(data.userId);
+    // The DOM constructor type omits Bun's request headers.
+    const Client = WebSocket as typeof WebSocket & {
+      new (url: string, options: Bun.WebSocketOptions): WebSocket;
+    };
+    const socket = new Client(session.origin.replace('http:', 'ws:') + '/api/events', {
+      headers: { Origin: session.origin, Cookie: cookie.split(';')[0] },
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.onopen = () => resolve();
+        socket.onerror = () => reject(new Error('QA live connection failed'));
+      });
+    } finally {
+      socket.close();
+    }
     expect(
       (await status(cookie.split(';')[0].replace(/^taskpath_qa_[^=]+/, 'taskpath_session')))
         .authenticated,

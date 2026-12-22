@@ -13,17 +13,19 @@ import { Icon } from './icons';
 import { ActionMenu } from './action-menu';
 import { Dialog } from './dialog';
 import { message } from './store';
-const size = (bytes: number) =>
-  bytes >= 1e6
-    ? `${(bytes / 1e6).toLocaleString('en', { maximumFractionDigits: 2 })} MB`
-    : `${bytes.toLocaleString('en')} bytes`;
+function size(bytes: number) {
+  if (bytes < 1000) return `${bytes} byte${bytes === 1 ? '' : 's'}`;
+  const scale = bytes >= 1e6 ? 1e6 : 1000;
+  const amount = (bytes / scale).toLocaleString('en', { maximumFractionDigits: 2 });
+  return `${amount} ${scale === 1e6 ? 'MB' : 'KB'}`;
+}
 export function Files() {
   const [data, setData] = useState<Awaited<ReturnType<typeof listFiles>> | null>(null),
     [query, setQuery] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [drag, setDrag] = useState(false),
-    [preview, setPreview] = useState<{ url: string; name: string } | null>(null),
+    [preview, setPreview] = useState<{ url: string; name: string; failed?: boolean } | null>(null),
     [edit, setEdit] = useState<{
       id: string;
       name: string;
@@ -70,12 +72,23 @@ export function Files() {
       if (alive.current) setBusy(false);
     }
   }
+  const quota = data?.quota;
+  const uploadsDisabled = quota?.maxFileBytes === 0;
+  const localBytes = data?.files.reduce((sum, f) => sum + (f.cached ? f.bytes : 0), 0) ?? 0;
+  const deletions = data?.deletions.length ?? 0;
   function upload(files: File[]) {
     void action(async () => {
+      if (uploadsDisabled) throw new Error('Uploads are disabled for this account.');
+      const failures: string[] = [];
       for (const file of files) {
         if (!alive.current || !isUnlocked()) return;
-        await addFile(file);
+        try {
+          await addFile(file);
+        } catch (e) {
+          failures.push(`Could not add “${file.name}”. ${message(e)}`);
+        }
       }
+      if (failures.length && alive.current && isUnlocked()) setError(failures.join('\n'));
     });
   }
   async function open(id: string, view: boolean) {
@@ -127,6 +140,7 @@ export function Files() {
   return (
     <section
       id="files-view"
+      tabIndex={-1}
       aria-label="Encrypted files"
       className={drag ? 'files-dragover' : ''}
       onDragOver={(e) => {
@@ -146,12 +160,25 @@ export function Files() {
         <div>
           <h2>Files</h2>
           <p className="files-usage">
-            {data?.quota
-              ? `${size(data.files.reduce((n, f) => n + f.bytes, 0))} on this device · ${size(data.quota.usedBytes)} / ${size(data.quota.quotaBytes)} synced · ${size(data.quota.maxFileBytes)} per file${data.quota.usedBytes > data.quota.quotaBytes ? ' · Over quota' : ''}`
-              : 'Connect once to refresh the storage allowance. Default: 10 MB.'}
+            {data && `${size(localBytes)} on this device`}
+            {quota ? (
+              <>
+                {' · '}
+                {size(quota.usedBytes)} of {size(quota.quotaBytes)} synced
+                {' · '}
+                {uploadsDisabled ? 'Uploads disabled' : `${size(quota.maxFileBytes)} per file`}
+                {quota.usedBytes > quota.quotaBytes && ' · Over quota'}
+              </>
+            ) : (
+              data && ' · Connect to check storage limits.'
+            )}
           </p>
         </div>
-        <button className="primary-button" disabled={busy} onClick={() => input.current?.click()}>
+        <button
+          className="primary-button"
+          disabled={busy || uploadsDisabled}
+          onClick={() => input.current?.click()}
+        >
           <Icon name="upload" /> Upload files
         </button>
         <input
@@ -175,12 +202,14 @@ export function Files() {
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <p className="files-status" role="status">
+      <p className="files-status" role="status" data-error={!!(error || data?.error)}>
         {error ||
           data?.error ||
-          (data?.deletions.length
-            ? `${data.deletions.length} deletion(s) waiting to sync`
-            : 'Files are encrypted before leaving this device.')}
+          (!data
+            ? 'Loading files…'
+            : deletions
+              ? `${deletions} deletion${deletions === 1 ? '' : 's'} waiting to sync`
+              : 'Files are encrypted before leaving this device.')}
       </p>
       <div className="files-list">
         {files.map((f) => (
@@ -218,13 +247,14 @@ export function Files() {
                   type="button"
                   role="menuitem"
                   disabled={busy || 'unreadable' in f}
-                  onClick={() =>
+                  onClick={() => {
+                    setError('');
                     setEdit({
                       id: f.envelope.fileId,
                       name: f.details.name,
                       remove: false,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Icon name="edit" /> Rename
                 </button>
@@ -233,13 +263,14 @@ export function Files() {
                   role="menuitem"
                   className="danger"
                   disabled={busy}
-                  onClick={() =>
+                  onClick={() => {
+                    setError('');
                     setEdit({
                       id: f.envelope.fileId,
                       name: f.details.name,
                       remove: true,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Icon name="trash" />
                   {f.pending === 'upload' ? 'Discard' : 'Delete'}
@@ -248,9 +279,13 @@ export function Files() {
             </div>
           </article>
         ))}
-        {!files.length && (
+        {data && !files.length && (
           <p className="files-empty">
-            {query ? 'No matching files.' : 'Drop files here or choose Upload files.'}
+            {query
+              ? 'No matching files.'
+              : uploadsDisabled
+                ? 'No files yet. Uploads are disabled for this account.'
+                : 'Drop files here or choose Upload files.'}
           </p>
         )}
       </div>
@@ -261,13 +296,22 @@ export function Files() {
           className="file-preview"
           onClose={closePreview}
         >
-          <img
-            alt={preview.name}
-            src={preview.url}
-            onError={() =>
-              setError('This image cannot be displayed. You can download the original file.')
-            }
-          />
+          {preview.failed ? (
+            <>
+              <p className="form-error" role="alert">
+                This image cannot be displayed.
+              </p>
+              <a className="secondary-button" href={preview.url} download={preview.name}>
+                Download original
+              </a>
+            </>
+          ) : (
+            <img
+              alt={preview.name}
+              src={preview.url}
+              onError={() => setPreview({ ...preview, failed: true })}
+            />
+          )}
         </Dialog>
       )}
       {edit && (

@@ -1,5 +1,11 @@
 import type { ReactNode } from 'react';
 const paths: Record<string, ReactNode> = {
+  palette: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.6-3.2A2.4 2.4 0 0 1 16.5 14H18c2 0 3-1.6 3-3.4C21 6.4 16.9 3 12 3Z" />
+      <path d="M7 12h.01M9 8h.01M14 7h.01M17 10h.01" strokeWidth="2.6" />
+    </>
+  ),
   'chevron-down': <path d="m6 9 6 6 6-6" />,
   clock: (
     <>

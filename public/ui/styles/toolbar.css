@@ -48,3 +48,14 @@
   max-width: 100px;
   padding: 7px 3px;
 }
+
+#main .task-filters > .picker-trigger:hover {
+  border-color: var(--card-hover);
+}
+#main .task-filters:not([data-category='all']) #category-filter,
+#main .task-filters[data-tagged='true'] #tag-filter,
+#main #focus-today[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--selection);
+  border-color: var(--focus);
+}

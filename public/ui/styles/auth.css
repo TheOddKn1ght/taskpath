@@ -1,56 +1,221 @@
-.auth-page {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
+.auth-shell {
+  width: min(100%, 476px);
+  margin-inline: auto;
+  min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
 }
 
-.auth-shell {
-  width: 100%;
-  max-width: 390px;
-  padding: 0;
+.auth-header,
+.auth-header h1,
+.auth-footer,
+.password-label,
+.user-id > div,
+.user-id button,
+.remember-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .auth-header {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  margin-bottom: 22px;
-  padding: 0 4px;
+  margin-bottom: 16px;
+}
+
+.auth-header h1 {
+  gap: 0;
+}
+
+.auth-header .brand-mark {
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
+}
+
+.auth-header button.secondary-button {
+  font-size: 13px;
+  min-height: 44px;
 }
 
 .auth-card {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
-  padding: 28px;
-  box-shadow: 0 12px 45px var(--shadow);
+  padding: clamp(18px, 5vw, 32px);
+  box-shadow: var(--elevation-floating);
 }
 
 .auth-card h2 {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.3px;
+  font-size: clamp(21px, 5vw, 24px);
+  font-weight: 650;
+  letter-spacing: -0.5px;
+  line-height: 1.25;
 }
 
 .auth-card > p,
-.auth-note {
+#remember-hint,
+.password-hint {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .auth-card > p {
-  margin-top: 7px;
+  margin: 8px 0 0;
+  font-size: 14px;
 }
 
-.auth-submit {
+.auth-card .field {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.auth-card .field input {
+  border-color: var(--check-line);
+  font-size: 16px;
+  font-weight: 400;
+  min-height: 44px;
+}
+
+.auth-card .field input:focus {
+  border-color: var(--focus);
+}
+
+.password-label {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.password-entry {
+  position: relative;
+}
+
+.field .password-entry input {
+  padding-inline-end: 64px;
+  min-height: 44px;
+}
+
+.password-entry button,
+.user-id button {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 44px;
+  border-radius: var(--radius-field);
+}
+
+.password-entry button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 60px;
+  outline-offset: -5px;
+}
+
+.password-entry button:hover,
+.user-id button:hover {
+  text-decoration: underline;
+}
+
+.password-hint {
+  font-weight: 400;
+}
+
+.field.user-id {
+  margin-top: 8px;
+  gap: 0;
+}
+
+.user-id > div {
+  justify-content: space-between;
+}
+
+.user-id button {
+  gap: 6px;
+  padding-inline: 8px;
+  margin-right: -8px;
+}
+
+.user-id button svg {
+  width: 15px;
+  height: 15px;
+}
+
+#nickname-dialog .user-id {
+  margin-top: 20px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 380px) {
+  #nickname-dialog {
+    padding-inline: 16px;
+  }
+}
+
+.field.user-id input {
+  min-height: 44px;
+  background: var(--column);
+  font:
+    clamp(11px, 4vw - 2px, 15px) ui-monospace,
+    monospace;
+  padding-inline: 8px;
+}
+
+.remember-option {
+  min-height: 44px;
+  margin-top: 10px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.remember-option input {
+  accent-color: var(--green);
+  margin: 0;
+  width: 18px;
+  height: 18px;
+}
+
+#remember-hint {
+  margin-left: 28px;
+}
+
+.auth-card .form-error {
+  color: color-mix(in srgb, var(--warning) 50%, var(--text));
+  background: var(--error-bg);
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  font-size: 13px;
+}
+
+.auth-card .auth-submit {
   width: 100%;
-  margin-top: 22px;
+  min-height: 46px;
+  font-size: 15px;
+  margin-top: 24px;
 }
 
-.auth-note {
-  margin-top: 17px;
-  text-align: center;
-  padding-inline: 16px;
+.auth-footer {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.auth-footer > * {
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  padding: 0 10px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-field);
+}
+
+.auth-footer > :hover {
+  color: var(--accent);
+  background: var(--hover);
 }

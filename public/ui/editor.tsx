@@ -1,12 +1,19 @@
-import { availableTags } from '../tags.js';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { Board, Task, Status, Category, TaskDraft } from '../types.js';
 import { Dialog } from './dialog';
 import { Select, TagButton, DatePicker } from './pickers';
 import { columns, message, mutate } from './store';
-import { normalizeTags } from '../tags.js';
+import { availableTags, normalizeTags } from '../tags.js';
 import { localReminderValue, reminderFromInput } from '../dates.js';
-import { reminderIsToday } from '../offline-model.js';
+import { editorPatch, reminderIsToday, TaskEditConflict } from '../offline-model.js';
+
+const exits = {
+  close: { title: 'Discard your unsaved changes?', action: 'Discard changes' },
+  archive: { title: 'Discard changes and archive the task?', action: 'Discard and archive' },
+  delete: { title: 'Discard changes and delete the task?', action: 'Discard and delete' },
+};
+type Exit = keyof typeof exits;
+
 export function Editor({
   task,
   draft,
@@ -21,6 +28,7 @@ export function Editor({
   archive,
   notify,
   notifications,
+  notificationsEnabled,
 }: {
   task: Task | null;
   draft?: TaskDraft;
@@ -35,6 +43,7 @@ export function Editor({
   archive: (t: Task) => Promise<void>;
   notify: (s: string) => void;
   notifications: () => Promise<void>;
+  notificationsEnabled: boolean;
 }) {
   const [title, setTitle] = useState(task?.title ?? draft?.title ?? ''),
     [notes, setNotes] = useState(task?.notes ?? draft?.notes ?? ''),
@@ -49,7 +58,10 @@ export function Editor({
     [due, setDue] = useState(task?.dueDate || initialDue || ''),
     [reminder, setReminder] = useState(localReminderValue(task?.reminderAt || null)),
     [error, setError] = useState(''),
+    [tagError, setTagError] = useState(''),
     [busy, setBusy] = useState(false);
+  const tagInput = useRef<HTMLInputElement>(null);
+  const catalog = useMemo(() => availableTags(board), [board]);
   const serialized = JSON.stringify({
     title,
     notes,
@@ -60,15 +72,26 @@ export function Editor({
     due,
     reminder,
     start,
-    duration,
+    duration: start ? duration : null,
   });
   const initial = useRef(serialized);
   const dirty = serialized !== initial.current;
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const requestClose = () => {
-    if (dirty) setConfirmDiscard(true);
-    else close();
-  };
+  const [pending, setPending] = useState<Exit | null>(null);
+  const [conflict, setConflict] = useState<TaskEditConflict | null>(null);
+  const keepEditing = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (pending || conflict) keepEditing.current?.focus();
+  }, [pending, conflict]);
+  function exit(action: Exit) {
+    setPending(null);
+    if (action === 'close') close();
+    else if (task) void run(() => (action === 'delete' ? remove(task) : archive(task)));
+  }
+  function requestExit(action: Exit) {
+    if (pending || conflict || busy) return;
+    if (dirty) setPending(action);
+    else exit(action);
+  }
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -108,16 +131,23 @@ export function Editor({
   useEffect(() => {
     if (today && column !== 'done') setColumn('today');
   }, [today, column]);
-  const add = () => {
-    if (!tag.trim()) return;
+  function tagsWithInput() {
     try {
-      setTags(normalizeTags([...tags, tag]));
-      setTag('');
-      setError('');
+      return normalizeTags(tag.trim() ? [...tags, tag] : tags);
     } catch (e) {
-      setError(message(e));
+      setTagError(message(e));
+      tagInput.current?.focus();
+      return null;
     }
-  };
+  }
+  function add() {
+    const next = tagsWithInput();
+    if (!next) return;
+    setTags(next);
+    setTag('');
+    setTagError('');
+    tagInput.current?.focus();
+  }
   async function run(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -126,57 +156,70 @@ export function Editor({
       await work();
       if (alive.current) close();
     } catch (e) {
-      if (alive.current) setError(message(e));
+      if (alive.current) {
+        if (e instanceof TaskEditConflict) setConflict(e);
+        else setError(message(e));
+      }
     } finally {
       if (alive.current) setBusy(false);
     }
+  }
+  function save(expected?: Task) {
+    if (busy || pending) return;
+    setConflict(null);
+    const all = tagsWithInput();
+    if (!all) return;
+    void run(async () => {
+      const draft = {
+        title: title.trim(),
+        notes: notes.trim(),
+        tags: all,
+        status: today && column !== 'done' ? ('today' as const) : column,
+        category,
+        dueDate: due || null,
+        schedule: start ? { start, duration: Number(duration) } : null,
+        reminderAt: reminderAt(),
+      };
+      if (task) {
+        const patch = editorPatch(task, draft, expected);
+        if (!patch) return;
+        await mutate(`/api/tasks/${task.id}`, 'PATCH', patch);
+        notify('Task saved.');
+      } else {
+        const result = await mutate('/api/tasks', 'POST', draft);
+        notify(`Task added to ${columns[result.task.status]}.`);
+      }
+    });
   }
   return (
     <Dialog
       id="task-dialog"
       title={task ? 'Edit task' : 'New task'}
       className="task-dialog"
-      onClose={requestClose}
+      onClose={() => requestExit('close')}
       animateClose={!dirty}
       busy={busy}
     >
-      {confirmDiscard && (
-        <div role="alert" className="form-error">
-          <p>Discard your unsaved changes?</p>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => setConfirmDiscard(false)}
-          >
-            Keep editing
-          </button>{' '}
-          <button type="button" className="secondary-button danger" onClick={close}>
-            Discard changes
-          </button>
-        </div>
-      )}
       <form
         id="task-form"
+        inert={busy}
+        onFocus={(e) => {
+          if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest' });
+        }}
+        onKeyDown={(e) => {
+          if (
+            e.key === 'Enter' &&
+            (e.ctrlKey || e.metaKey) &&
+            !e.nativeEvent.isComposing &&
+            (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
+          ) {
+            e.preventDefault();
+            if (!e.repeat) e.currentTarget.requestSubmit();
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
-          void run(async () => {
-            const all = normalizeTags([...tags, ...(tag.trim() ? [tag] : [])]);
-            const result = await mutate(
-              task ? `/api/tasks/${task.id}` : '/api/tasks',
-              task ? 'PATCH' : 'POST',
-              {
-                title,
-                notes,
-                tags: all,
-                status: today && column !== 'done' ? 'today' : column,
-                category,
-                dueDate: due || null,
-                schedule: start ? { start, duration: Number(duration) } : null,
-                reminderAt: reminderAt(),
-              },
-            );
-            notify(task ? 'Task saved.' : `Task added to ${columns[result.task.status]}.`);
-          });
+          if (!conflict) save();
         }}
       >
         <label className="field">
@@ -184,7 +227,11 @@ export function Editor({
           <input
             id="task-title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              e.target.setCustomValidity(value && !value.trim() ? 'Enter a task title.' : '');
+              setTitle(value);
+            }}
             required
             maxLength={240}
             placeholder="What needs doing?"
@@ -192,7 +239,9 @@ export function Editor({
           />
         </label>
         <label className="field">
-          Notes <span className="optional">optional</span>
+          <span>
+            Notes <span className="optional">optional</span>
+          </span>
           <textarea
             id="task-notes"
             rows={3}
@@ -213,7 +262,10 @@ export function Editor({
                 className="tag-chip"
                 key={t}
                 aria-label={'Remove tag ' + t}
-                onClick={() => setTags(tags.filter((v) => v !== t))}
+                onClick={() => {
+                  setTags(tags.filter((v) => v !== t));
+                  setTagError('');
+                }}
               >
                 {t}
                 <span aria-hidden="true">×</span>
@@ -223,10 +275,17 @@ export function Editor({
           <div className="tag-entry">
             <input
               id="task-tag-input"
+              ref={tagInput}
+              aria-describedby={tagError ? 'task-tag-error' : 'task-tag-hint'}
+              aria-invalid={!!tagError}
               value={tag}
-              onChange={(e) => setTag(e.target.value)}
+              onChange={(e) => {
+                setTag(e.target.value);
+                setTagError('');
+              }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey) return;
+                if (e.key === 'Enter') {
                   e.preventDefault();
                   add();
                 } else if (e.key === 'ArrowDown') {
@@ -241,9 +300,24 @@ export function Editor({
             <button type="button" id="add-tag" className="secondary-button" onClick={add}>
               Add
             </button>
-            <TagButton available={availableTags(board)} tags={tags} onChange={setTags} />
+            <TagButton
+              available={catalog}
+              tags={tags}
+              onChange={(next) => {
+                setTags(next);
+                setTagError('');
+              }}
+            />
           </div>
-          <p className="schedule-hint">Press Enter to add · up to 10 tags</p>
+          {tagError ? (
+            <p className="form-error" id="task-tag-error" role="alert">
+              {tagError}
+            </p>
+          ) : (
+            <p className="schedule-hint" id="task-tag-hint">
+              Press Enter to add · up to 10 tags
+            </p>
+          )}
         </div>
         <div className="field-row">
           <label className="field">
@@ -289,9 +363,7 @@ export function Editor({
             }
           }}
         >
-          <summary>
-            Schedule, date &amp; reminder <span>optional</span>
-          </summary>
+          <summary>Schedule, due date &amp; reminder</summary>
           <div className="field-row schedule-fields">
             <label className="field">
               Scheduled start ({board.timezone})
@@ -339,15 +411,17 @@ export function Editor({
             </label>
           </div>
           <p className="schedule-hint">
-            Reminder times use your device timezone:{' '}
-            {Intl.DateTimeFormat().resolvedOptions().timeZone}.
+            Reminders use your device’s time zone (
+            {Intl.DateTimeFormat().resolvedOptions().timeZone}).
           </p>
           <p className="schedule-hint">
-            Missed reminders appear when you return. Enable Background reminders in workspace
-            options for alerts while the app is closed.
+            Missed reminders appear when you return. For alerts while Taskpath is closed, turn on
+            Background reminders in workspace options.
           </p>
           <button type="button" className="subtle-button" onClick={() => void notifications()}>
-            Enable desktop notifications
+            {notificationsEnabled
+              ? 'Turn off desktop notifications'
+              : 'Enable desktop notifications'}
           </button>
           <button
             type="button"
@@ -361,40 +435,118 @@ export function Editor({
             Clear dates
           </button>
         </details>
+      </form>
+      <div className="dialog-actions">
         {error && (
           <p id="form-error" className="form-error" role="alert">
             {error}
           </p>
         )}
-        <div className="dialog-actions">
-          {task && (
-            <>
-              <button
-                type="button"
-                className="subtle-button danger"
-                disabled={busy}
-                onClick={() => void run(() => remove(task))}
-              >
-                Delete task
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={busy}
-                onClick={() => void run(() => archive(task))}
-              >
-                Archive task
-              </button>
-            </>
-          )}
-          <button type="button" className="secondary-button" disabled={busy} data-dialog-close>
-            Cancel
-          </button>
-          <button id="save-task" className="primary-button" disabled={busy}>
-            {task ? 'Save changes' : 'Add task'}
-          </button>
-        </div>
-      </form>
+        {task && (
+          <>
+            <button
+              type="button"
+              className="subtle-button danger"
+              disabled={busy}
+              onClick={() => requestExit('delete')}
+            >
+              Delete task
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={() => requestExit('archive')}
+            >
+              Archive task
+            </button>
+          </>
+        )}
+        <button type="button" className="secondary-button" disabled={busy} data-dialog-close>
+          Cancel
+        </button>
+        <button
+          id="save-task"
+          form="task-form"
+          className="primary-button"
+          disabled={busy}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          title="Save with Ctrl + Enter or ⌘ + Enter"
+        >
+          {task ? 'Save changes' : 'Add task'}
+        </button>
+      </div>
+      {conflict && (
+        <Dialog
+          id="task-conflict"
+          title="This task changed elsewhere"
+          onClose={() => setConflict(null)}
+        >
+          <p>Saving your edits will replace these newer values.</p>
+          <dl>
+            {conflict.fields.map((field) => {
+              const t = conflict.current;
+              const [label, value] = {
+                title: ['Task', t.title],
+                notes: ['Notes', t.notes],
+                tags: ['Tags', t.tags.join(', ')],
+                category: ['Category', t.category],
+                status: ['Column', columns[t.status]],
+                dueDate: ['Due date', t.dueDate],
+                schedule: [
+                  'Schedule',
+                  t.schedule &&
+                    `${t.schedule.start.replace('T', ' ')} · ${t.schedule.duration} min`,
+                ],
+                reminderAt: [
+                  'Reminder',
+                  t.reminderAt && new Date(t.reminderAt).toLocaleString('en-US'),
+                ],
+              }[field];
+              return (
+                <div key={field}>
+                  <dt>{label}</dt>
+                  <dd>{value || 'None'}</dd>
+                </div>
+              );
+            })}
+          </dl>
+          <div className="discard-actions">
+            <button
+              type="button"
+              ref={keepEditing}
+              className="primary-button"
+              onClick={() => setConflict(null)}
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => save(conflict.current)}
+            >
+              Save my edits
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {pending && (
+        <Dialog id="task-discard" title={exits[pending].title} onClose={() => setPending(null)}>
+          <div className="discard-actions">
+            <button
+              ref={keepEditing}
+              type="button"
+              className="primary-button"
+              onClick={() => setPending(null)}
+            >
+              Keep editing
+            </button>
+            <button type="button" className="secondary-button danger" onClick={() => exit(pending)}>
+              {exits[pending].action}
+            </button>
+          </div>
+        </Dialog>
+      )}
     </Dialog>
   );
 }

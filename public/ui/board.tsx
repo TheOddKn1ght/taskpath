@@ -1,8 +1,17 @@
-import { useRef, useState, useEffect, type DragEvent, type PointerEvent } from 'react';
+import {
+  useRef,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  type DragEvent,
+  type PointerEvent,
+} from 'react';
+import { flushSync } from 'react-dom';
 import type { Board as BoardData, Task, Status, Route } from '../types.js';
 import { columns, boardOrder, move, mutate, message, navigate } from './store';
 import { Icon } from './icons';
 import { Select } from './pickers';
+import { menuKeyDown, positionMenu } from './action-menu';
 import { TaskMenu } from './task-menu';
 import { dueLabel } from '../dates.js';
 import { useTrackingClock } from './time-tracking';
@@ -57,10 +66,6 @@ export function Board({
   route: Route;
   actions: Actions;
 }) {
-  const trackingNow = useTrackingClock(
-    board.serverTime,
-    board.tasks.some((task) => !!task.timeTracking?.startedAt),
-  );
   const [context, setContext] = useState<{
       task: Task;
       x: number;
@@ -89,6 +94,21 @@ export function Board({
       (route.category === 'all' || t.category === route.category) &&
       (!route.tag || t.tags.includes(route.tag)),
   );
+  const groups: Record<Status, Task[]> = { today: [], week: [], later: [], done: [] };
+  for (const task of filtered) groups[task.status].push(task);
+  const contextPeers = context ? groups[context.task.status] : [];
+  const contextIndex = contextPeers.findIndex((task) => task.id === context?.task.id);
+  const currentTask = contextPeers[contextIndex];
+  useLayoutEffect(() => {
+    if (
+      context &&
+      (!currentTask ||
+        context.task.updatedAt !== currentTask.updatedAt ||
+        context.task.archivedAt !== currentTask.archivedAt ||
+        (route.focus === 'today' && currentTask.status !== 'today'))
+    )
+      setContext(null);
+  }, [context, currentTask, route.focus]);
   const run = (fn: () => Promise<unknown>) => void fn().catch((e) => actions.notify(message(e)));
   async function addToTracking(task: Task) {
     await mutate(`/api/tasks/${task.id}/timer`, 'POST', { action: 'add' });
@@ -119,13 +139,11 @@ export function Board({
       window.removeEventListener('blur', clear);
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!context) return;
     const el = menu.current!;
-    el.querySelector<HTMLElement>('button')?.focus();
-    const rect = el.getBoundingClientRect();
-    el.style.left = Math.max(8, Math.min(context.x, innerWidth - rect.width - 8)) + 'px';
-    el.style.top = Math.max(8, Math.min(context.y, innerHeight - rect.height - 8)) + 'px';
+    el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    positionMenu(el, context.x, context.y);
     const dismiss = (e: Event) => {
       if (!el.contains(e.target as Node)) setContext(null);
     };
@@ -159,8 +177,11 @@ export function Board({
     if (!t.started) {
       if (Math.hypot(t.x - t.startX, t.y - t.startY) < 7) return;
       t.started = true;
-      setDragging(dragId.current);
-      setContext(null);
+      // Hide floating controls before the first hit test, even if the finger stops here.
+      flushSync(() => {
+        setDragging(dragId.current);
+        setContext(null);
+      });
       const nav = document.querySelector<HTMLElement>('#sidebar');
       let lastFrame = performance.now();
       let remainder = 0;
@@ -196,15 +217,38 @@ export function Board({
     mark(document.elementFromPoint(t.x, t.y), t.y);
   }
   function reordered(t: Task, direction: number) {
-    const peers = board.tasks.filter((p) => !p.archivedAt && p.status === t.status);
+    const peers = groups[t.status];
     const index = peers.findIndex((p) => p.id === t.id);
-    if (index + direction < 0 || index + direction >= peers.length) return;
+    if (index < 0 || index + direction < 0 || index + direction >= peers.length) return;
     run(() =>
       move(t, t.status, direction < 0 ? peers[index - 1].id : peers[index + 2]?.id || null),
     );
   }
   function card(t: Task, index: number, total: number) {
     const archived = !!t.archivedAt;
+    const tags = !!t.tags.length && (
+      <div className="card-tags">
+        {t.tags.slice(0, archived ? 10 : 2).map((tag) => (
+          <button
+            key={tag}
+            className="tag-chip"
+            aria-label={'Filter by tag ' + tag}
+            onClick={() => navigate({ tag }, true)}
+          >
+            {tag}
+          </button>
+        ))}
+        {!archived && t.tags.length > 2 && (
+          <button
+            className="tag-chip"
+            aria-label={`View all ${t.tags.length} tags`}
+            onClick={() => actions.edit(t)}
+          >
+            +{t.tags.length - 2}
+          </button>
+        )}
+      </div>
+    );
     return (
       <article
         key={t.id}
@@ -266,8 +310,25 @@ export function Board({
         </div>
         {!archived && t.notes && <p className="task-notes">{t.notes}</p>}
         {!archived &&
-          (t.dueDate || (t.reminderAt && !t.reminderDismissedAt && t.status !== 'done')) && (
+          (t.dueDate ||
+            t.schedule ||
+            t.timeTracking ||
+            (t.reminderAt && !t.reminderDismissedAt && t.status !== 'done')) && (
             <div className="task-dates">
+              {t.schedule && (
+                <time
+                  className="task-slot"
+                  dateTime={t.schedule.start}
+                  title={`Scheduled in ${board.timezone}`}
+                >
+                  <Icon name="clock" />
+                  <span className="sr-only">Scheduled </span>
+                  {dueLabel(t.schedule.start.slice(0, 10), board.day).replace(
+                    'Overdue · ',
+                    '',
+                  )} · {t.schedule.start.slice(11)}
+                </time>
+              )}
               {t.dueDate && (
                 <span
                   className={
@@ -281,6 +342,7 @@ export function Board({
                 >
                   <Icon name="calendar" />
                   <time dateTime={t.dueDate}>
+                    <span className="sr-only">Due </span>
                     {dueLabel(t.dueDate, board.day).replace(
                       t.status === 'done' ? 'Overdue · ' : '\0',
                       '',
@@ -289,49 +351,19 @@ export function Board({
                 </span>
               )}
               {t.reminderAt && !t.reminderDismissedAt && t.status !== 'done' && (
-                <span className="task-reminder" aria-label={'Reminder: ' + dateLabel(t.reminderAt)}>
+                <span className="task-reminder" title={'Reminder: ' + dateLabel(t.reminderAt)}>
                   <Icon name="bell" />
-                  {!t.dueDate && <time dateTime={t.reminderAt}>{dateLabel(t.reminderAt)}</time>}
+                  <span className="sr-only">Reminder </span>
+                  <time dateTime={t.reminderAt}>{dateLabel(t.reminderAt)}</time>
                 </span>
               )}
+              {t.timeTracking && <CardTimer task={t} serverTime={board.serverTime} />}
             </div>
           )}
-        {!!t.tags.length && (
-          <div className="card-tags">
-            {t.tags.slice(0, archived ? 10 : 2).map((tag) => (
-              <button
-                key={tag}
-                className="tag-chip"
-                aria-label={'Filter by tag ' + tag}
-                onClick={() => navigate({ tag }, true)}
-              >
-                {tag}
-              </button>
-            ))}
-            {!archived && t.tags.length > 2 && (
-              <button
-                className="tag-chip"
-                aria-label={`View all ${t.tags.length} tags`}
-                onClick={() => actions.edit(t)}
-              >
-                +{t.tags.length - 2}
-              </button>
-            )}
-          </div>
-        )}
+        {archived && tags}
         <div className={archived ? 'archive-actions' : 'task-bottom'}>
-          {t.timeTracking && (
-            <button
-              type="button"
-              className="task-tracking"
-              onClick={() => navigate({ view: 'time' })}
-              aria-label={`Track time for ${t.title}`}
-            >
-              <Icon name="clock" />
-              {t.timeTracking.startedAt ? 'Running · ' : ''}
-              {formatTrackedTime(trackedTime(t, trackingNow))}
-            </button>
-          )}
+          {!archived && tags}
+          {archived && t.timeTracking && <CardTimer task={t} serverTime={board.serverTime} />}
           <div className="task-actions">
             {archived ? (
               <button
@@ -511,49 +543,65 @@ export function Board({
             </div>
           </>
         ) : (
-          boardOrder
-            .filter((status) => route.focus !== 'today' || status === 'today')
-            .map((status) => {
-              const tasks = filtered.filter((t) => t.status === status);
-              return (
-                <section
-                  key={status}
-                  className={`column ${status}${target?.status === status ? ' drag-over' : ''}`}
-                  data-status={status}
-                  aria-labelledby={'column-' + status}
-                >
-                  <header className="column-header">
-                    <div className="column-title">
-                      <h2 id={'column-' + status}>{columns[status]}</h2>
-                      <span className="column-count">{tasks.length}</span>
-                    </div>
-                  </header>
-                  <div
-                    className="task-list"
-                    data-append={
-                      (target?.status === status && target.beforeId === null) || undefined
-                    }
+          <>
+            {route.focus !== 'today' && <ColumnLinks />}
+            {boardOrder
+              .filter((status) => route.focus !== 'today' || status === 'today')
+              .map((status) => {
+                const tasks = groups[status];
+                return (
+                  <section
+                    key={status}
+                    className={`column ${status}${target?.status === status ? ' drag-over' : ''}`}
+                    data-status={status}
+                    tabIndex={-1}
+                    aria-labelledby={'column-' + status}
                   >
-                    {tasks.length ? (
-                      tasks.map((t, i) => card(t, i, tasks.length))
-                    ) : (
-                      <div className="empty-state">
-                        {route.focus === 'today'
-                          ? board.tasks.some((t) => !t.archivedAt && t.status === 'today')
-                            ? 'No Today tasks match your filters.'
-                            : 'No tasks for Today. Add one below or move a task from the full board.'
-                          : route.tag || route.category !== 'all'
-                            ? 'No matching tasks'
-                            : 'Drop tasks here'}
+                    <header className="column-header">
+                      <div className="column-title">
+                        <Icon name={columnIcons[status]} />
+                        <h2 id={'column-' + status}>{columns[status]}</h2>
+                        <span className="column-count">{tasks.length}</span>
                       </div>
+                      {status !== 'done' && tasks.length > 0 && (
+                        <button
+                          type="button"
+                          className="icon-button column-add"
+                          aria-label={`New task in ${columns[status]}`}
+                          title={`New task in ${columns[status]}`}
+                          onClick={() => actions.create(status)}
+                        >
+                          <Icon name="plus" />
+                        </button>
+                      )}
+                    </header>
+                    <div
+                      className="task-list"
+                      data-append={
+                        (target?.status === status && target.beforeId === null) || undefined
+                      }
+                    >
+                      {tasks.length ? (
+                        tasks.map((t, i) => card(t, i, tasks.length))
+                      ) : (
+                        <div className="empty-state">
+                          {route.focus === 'today'
+                            ? board.tasks.some((t) => !t.archivedAt && t.status === 'today')
+                              ? 'No Today tasks match your filters.'
+                              : 'No tasks for Today. Add one below or move a task from the full board.'
+                            : route.tag || route.category !== 'all'
+                              ? 'No matching tasks'
+                              : columnHints[status]}
+                        </div>
+                      )}
+                    </div>
+                    {status !== 'done' && (
+                      <QuickAdd status={status} route={route} notify={actions.notify} />
                     )}
-                  </div>
-                  {status !== 'done' && (
-                    <QuickAdd status={status} route={route} notify={actions.notify} />
-                  )}
-                </section>
-              );
-            })
+                  </section>
+                );
+              })}
+          </>
         )}
       </section>
       <div className="touch-drag-preview" ref={preview} aria-hidden="true">
@@ -567,25 +615,7 @@ export function Board({
           role="menu"
           aria-label={'Actions for ' + context.task.title}
           style={{ left: context.x, top: context.y }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              setContext(null);
-            } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
-              e.preventDefault();
-              const items = [...e.currentTarget.querySelectorAll('button:not(:disabled)')],
-                i = items.indexOf(document.activeElement as HTMLButtonElement);
-              (
-                items[
-                  e.key === 'Home'
-                    ? 0
-                    : e.key === 'End'
-                      ? items.length - 1
-                      : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-                ] as HTMLElement
-              )?.focus();
-            }
-          }}
+          onKeyDown={(e) => menuKeyDown(e, () => setContext(null))}
         >
           {[
             {
@@ -633,8 +663,18 @@ export function Board({
                       label: 'Move to ' + label,
                       fn: () => run(() => move(context.task, s as Status)),
                     })),
-                  { icon: 'up', label: 'Move up', fn: () => reordered(context.task, -1) },
-                  { icon: 'down', label: 'Move down', fn: () => reordered(context.task, 1) },
+                  {
+                    icon: 'up',
+                    label: 'Move up',
+                    disabled: contextIndex <= 0,
+                    fn: () => reordered(context.task, -1),
+                  },
+                  {
+                    icon: 'down',
+                    label: 'Move down',
+                    disabled: contextIndex < 0 || contextIndex === contextPeers.length - 1,
+                    fn: () => reordered(context.task, 1),
+                  },
                   {
                     icon: 'archive',
                     label: 'Archive task',
@@ -649,6 +689,8 @@ export function Board({
           ].map((item) => (
             <button
               key={item.label}
+              disabled={'disabled' in item && item.disabled}
+              className={item.icon === 'trash' ? 'danger' : undefined}
               role="menuitem"
               onClick={() => {
                 item.fn();
@@ -664,6 +706,55 @@ export function Board({
     </>
   );
 }
+const columnIcons = { today: 'sun', week: 'calendar', later: 'inbox', done: 'check-circle' };
+const columnHints = {
+  today: 'Add a priority for today.',
+  week: 'Plan what you want to finish this week.',
+  later: 'Keep ideas here until you’re ready to plan them.',
+  done: 'Completed tasks appear here.',
+};
+
+function ColumnLinks() {
+  return (
+    <nav className="column-links" aria-label="Jump to column">
+      {boardOrder.map((status) => (
+        <button
+          key={status}
+          type="button"
+          onClick={() => {
+            const column = document.getElementById('column-' + status)?.closest('section');
+            column?.focus({ preventScroll: true });
+            column?.scrollIntoView({ block: 'start' });
+          }}
+        >
+          <Icon name={columnIcons[status]} />
+          {columns[status]}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function CardTimer({ task, serverTime }: { task: Task; serverTime: string }) {
+  const running = !!task.timeTracking?.startedAt;
+  const now = useTrackingClock(serverTime, running);
+  return (
+    <button
+      type="button"
+      className={running ? 'task-tracking running' : 'task-tracking'}
+      onClick={() => {
+        navigate({ view: 'time' });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }}
+      aria-label={`Track time for ${task.title}`}
+    >
+      <Icon name="clock" />
+      {running ? 'Running · ' : ''}
+      {formatTrackedTime(trackedTime(task, now))}
+    </button>
+  );
+}
+
 function QuickAdd({
   status,
   route,
@@ -690,6 +781,13 @@ function QuickAdd({
   useEffect(() => {
     if (open && !busy) input.current?.focus();
   }, [open, busy]);
+  function cancel() {
+    if (saving.current) return;
+    setTitle('');
+    setError('');
+    setOpen(false);
+    requestAnimationFrame(() => trigger.current?.focus());
+  }
   return (
     <div className="quick-add-container">
       <button
@@ -711,11 +809,7 @@ function QuickAdd({
             if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
               e.preventDefault();
               e.stopPropagation();
-              if (saving.current) return;
-              setTitle('');
-              setError('');
-              setOpen(false);
-              requestAnimationFrame(() => trigger.current?.focus());
+              cancel();
             }
           }}
           onSubmit={async (e) => {
@@ -743,7 +837,6 @@ function QuickAdd({
             }
           }}
         >
-          <Icon name="plus" />
           <input
             ref={input}
             aria-label={'Quick add task to ' + columns[status]}
@@ -756,7 +849,20 @@ function QuickAdd({
             onChange={(e) => setTitle(e.target.value)}
             disabled={busy}
           />
-          <button aria-label={'Save task to ' + columns[status]} disabled={busy}>
+          <button
+            type="button"
+            className="icon-button"
+            disabled={busy}
+            onClick={cancel}
+            aria-label={'Cancel quick add to ' + columns[status]}
+          >
+            <Icon name="x" />
+          </button>
+          <button
+            className="icon-button"
+            aria-label={'Save task to ' + columns[status]}
+            disabled={busy}
+          >
             <Icon name="arrow-right" />
           </button>
         </form>

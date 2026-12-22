@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { offlineTest as it } from './offline';
 for (const [path, success] of [
   ['/checks', /ALL \d+ CHECKS PASSED/],
   ['/react-checks', /ALL \d+ REACT CHECKS PASSED/],
@@ -531,7 +532,11 @@ test('tag manager creates reusable names, merges assignments and deletes offline
   expect(inputBounds.x + inputBounds.width).toBeLessThanOrEqual(320);
   await manager.getByRole('button', { name: 'Close Manage tags' }).click();
   await page.locator('.app-menu').click();
-  await page.getByRole('menuitem', { name: 'Nickname…', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'User ID and nickname…', exact: true }).click();
+  await expect(page.locator('[name="nickname"]')).toBeFocused();
+  const accountId = page.getByLabel('User ID', { exact: true });
+  await expect(accountId).toHaveValue(userId);
+  expect(await accountId.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.locator('[name="nickname"]').fill('Tag keeper');
   await page.locator('#nickname-dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await openManager();
@@ -544,9 +549,10 @@ test('tag manager creates reusable names, merges assignments and deletes offline
   await expect(page.locator('#greeting')).toContainText('Tag keeper');
 });
 
-test('app font previews, syncs between tabs and persists offline on phones', async ({
+it('app font previews, syncs between tabs and persists offline on phones', async ({
   page,
   context,
+  disconnect,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { userId } = await (await page.request.get('/test-account?fresh=1')).json();
@@ -576,7 +582,7 @@ test('app font previews, syncs between tabs and persists offline on phones', asy
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   expect(await family('#new-task')).toBe(serif);
   await page.setViewportSize({ width: 390, height: 844 });
-  await context.setOffline(true);
+  await disconnect();
   await page.reload();
   await expect(page.locator('#main')).toBeVisible();
   await page.locator('[data-view="calendar"]').click();
