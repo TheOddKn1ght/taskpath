@@ -289,3 +289,45 @@ it('a drop keeps the schedule saved in another tab during the drag', async ({ pa
   await expect(page.locator('#calendar-view [role="alert"]')).toContainText('schedule changed');
   await expect(block).toHaveAttribute('title', /09:00–09:45/);
 });
+
+it('a phone agenda gives timed and due tasks full titles without moving the time grid', async ({
+  page,
+  disconnect,
+}) => {
+  await disconnect();
+  await page.setViewportSize({ width: 320, height: 640 });
+  const button = page.getByRole('button', { name: 'Agenda', exact: true });
+  const agenda = page.locator('#range-agenda');
+  await button.press('Enter');
+  await expect(agenda).toContainText('No scheduled tasks');
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+  await page.locator('.week-day.is-today h3 button').press('Enter');
+  await page.locator('#task-title').fill('Read the project brief');
+  await page.locator('#save-task').click();
+  await expect(page.locator('.week-due .calendar-task')).toHaveCount(1);
+  await page.locator('.week-track.is-today .week-slot').press('Enter');
+  const title = 'Prepare the questions for the afternoon meeting';
+  await page.locator('#task-title').fill(title);
+  await page.locator('#save-task').click();
+  await expect(page.locator('.week-block')).toHaveCount(1);
+  const pane = page.locator('.week-scroll');
+  const offset = await pane.evaluate((el) => (el.scrollTop = 320));
+  await button.click();
+  await expect(agenda.locator('.calendar-task-title')).toHaveText([
+    title,
+    'Read the project brief',
+  ]);
+  await expect(agenda.locator('small')).toHaveText(['09:00–09:30', 'Due']);
+  await expect(agenda.locator('h3[aria-current=date]')).toBeVisible();
+  expect(await agenda.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(pane).toHaveJSProperty('scrollTop', offset);
+  await page.getByRole('button', { name: '3 days', exact: true }).click();
+  await button.click();
+  await agenda.getByRole('button', { name: /Prepare the questions/ }).click();
+  await expect(page.locator('#task-title')).toHaveValue(title);
+  await expect(agenda).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.week-track')).toHaveCount(3);
+});

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 const paths: Record<string, ReactNode> = {
+  agenda: <path d="M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2" strokeWidth="2" />,
   play: <path d="M7 4v16l13-8Z" />,
   pause: <path d="M8 5v14M16 5v14" strokeWidth="3" />,
   palette: (

@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Route, Status } from '../../types.js';
+import { TITLE_LIMIT } from '../../offline-model.js';
 import { useUnsavedChanges } from '../dialog';
 import { Icon } from '../icons';
 import { columns, mutate, message } from '../store';
@@ -39,7 +40,9 @@ export function QuickAdd({
   notify: (s: string) => void;
 }) {
   const { entries, update } = useContext(EntriesContext)!;
-  const { title, busy, error } = entries[status] ?? emptyEntry;
+  const { title, busy, error: saveError } = entries[status] ?? emptyEntry;
+  const tooLong = title.trim().length > TITLE_LIMIT;
+  const error = tooLong ? `Shorten the title to ${TITLE_LIMIT} characters or fewer.` : saveError;
   const [open, setOpen] = useState(!!title);
   const saving = useRef(false);
   const input = useRef<HTMLInputElement>(null);
@@ -93,12 +96,16 @@ export function QuickAdd({
           onSubmit={async (e) => {
             e.preventDefault();
             if (saving.current || busy) return;
+            if (tooLong) {
+              input.current?.focus();
+              return;
+            }
             saving.current = true;
             focusRequested.current = 'save';
             update(status, { title, busy: true, error: '' });
             try {
               const result = await mutate('/api/tasks', 'POST', {
-                title,
+                title: title.trim(),
                 status,
                 category: route.category === 'work' ? 'work' : 'personal',
                 tags: route.tag ? [route.tag] : [],
@@ -116,9 +123,9 @@ export function QuickAdd({
             ref={input}
             aria-label={'Quick add task to ' + columns[status]}
             aria-describedby={error ? `quick-add-error-${status}` : undefined}
+            aria-invalid={tooLong}
             placeholder="What needs doing?"
             required
-            maxLength={240}
             autoComplete="off"
             value={title}
             onChange={(e) => update(status, { title: e.target.value, busy: false, error: '' })}

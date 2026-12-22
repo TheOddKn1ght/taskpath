@@ -939,10 +939,18 @@ try {
     }
     oldClick.call(this);
   };
-  menu('Export Markdown');
+  menu('Export tasks…');
+  assert(
+    node('#export-dialog').textContent?.includes('unencrypted') && !downloads.length,
+    'warn before creating a readable export',
+  );
+  textButton('Download Markdown', node('#export-dialog'));
   await until(() => downloads.some((n) => n.endsWith('.md')), 'markdown export');
-  menu('Export JSON');
+  await until(() => !document.querySelector('#export-dialog'), 'download closes dialog');
+  menu('Export tasks…');
+  textButton('Download JSON', node('#export-dialog'));
   await until(() => downloads.some((n) => n.endsWith('.json')), 'json export');
+  await until(() => !document.querySelector('#export-dialog'), 'export complete');
   assert(true, 'both readable export actions download files');
   click('[data-view="files"]');
   await until(() => document.querySelector('#files-view'), 'files');

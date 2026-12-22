@@ -1,8 +1,34 @@
+import { useState } from 'react';
 import { lock, syncAfterCurrent } from '../../offline.js';
 import { navigate, refresh } from '../store';
 import { syncStatus, type SyncState } from '../sync-status';
 import { Icon } from '../icons';
 import type { Run } from './toast';
+
+function SyncRetry() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="subtle-button"
+      disabled={busy}
+      aria-busy={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await syncAfterCurrent({ waitForFiles: false });
+        } catch {
+          // Sync records failures locally. Keep the error beside the retry and preserve Undo.
+        } finally {
+          await refresh();
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? 'Retrying…' : 'Try again'}
+    </button>
+  );
+}
 
 export function SyncIndicator({
   state,
@@ -32,6 +58,9 @@ export function SyncIndicator({
         />
         {status.connection}
       </span>
+      {navigator.onLine && state.online === false && !state.error && !state.authRequired && (
+        <SyncRetry />
+      )}
       {status.fileAttention && !inFiles && (
         <a
           href="#files"
@@ -59,21 +88,11 @@ export function SyncIndicator({
   );
 }
 
-export function SyncError({ error, run }: { error: string; run: Run }) {
+export function SyncError({ error }: { error: string }) {
   return (
     <div id="error-banner" className="error-banner" role="alert" tabIndex={-1}>
       <span>{error}</span>
-      <button
-        className="subtle-button"
-        onClick={() =>
-          run(async () => {
-            await syncAfterCurrent();
-            await refresh();
-          })
-        }
-      >
-        Try again
-      </button>
+      <SyncRetry />
     </div>
   );
 }

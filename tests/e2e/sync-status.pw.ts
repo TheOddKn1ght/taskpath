@@ -37,6 +37,54 @@ test('a failed first download settles and can be retried', async ({ page }) => {
   await expect(page.locator('.column.today')).toBeVisible();
 });
 
+test('retry an interrupted task request without losing Undo or a local change', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.routeWebSocket('**/api/events*', () => {});
+  await signIn(page);
+  const status = page.locator('#save-status');
+  await page.locator('#new-task').click();
+  await page.locator('#task-title').fill('Return the book');
+  await page.locator('#save-task').click();
+  const complete = page.getByRole('button', { name: 'Complete Return the book', exact: true });
+  await expect(complete).toBeVisible();
+  await expect(status).toHaveText('All changes synced');
+  await page.waitForLoadState('networkidle');
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let hold = false;
+  await page.route('**/api/sync*', async (route) => {
+    if (hold) await gate;
+    await route.abort();
+  });
+  await complete.click();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await expect(status).toHaveText('Sync interrupted · 1 change saved on this device');
+  const retry = page.locator('.workspace-sync button');
+  await expect(retry).toHaveText('Try again');
+  expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  hold = true;
+  try {
+    await retry.click();
+    await expect(retry).toBeDisabled();
+    await expect(retry).toHaveAttribute('aria-busy', 'true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  } finally {
+    release();
+  }
+  await expect(retry).toBeEnabled();
+  await undo.click();
+  await expect(complete).toBeVisible();
+  await expect(status).toContainText('2 changes saved on this device');
+  await page.unroute('**/api/sync*');
+  await retry.click();
+  await expect(status).toHaveText('All changes synced');
+  await expect(retry).toHaveCount(0);
+});
+
 test('a slow first file check keeps the status pending without blocking task sync', async ({
   page,
 }) => {

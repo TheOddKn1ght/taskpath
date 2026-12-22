@@ -32,7 +32,7 @@ export function syncStatus(state: SyncState, connected: boolean, adding = 0, fai
   const fileAttention =
     adding > 0 || failedAdds > 0 || (!!transfers && (transfers.pending > 0 || transfers.failed));
   const parts: string[] = [];
-  if (offline) parts.push('Offline');
+  if (offline) parts.push(connected ? 'Sync interrupted' : 'Offline');
   else if (paused) parts.push('Sync paused');
   else if (!state.syncComplete) parts.push('Syncing tasks…');
   if (taskPending)

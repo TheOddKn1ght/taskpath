@@ -288,3 +288,39 @@ test('skip link and keyboard creation stay in the current view', async ({ page }
     }
   }
 });
+
+test('keyboard navigation follows visible cards and tablet jumps adapt to the sidebar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1040, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBoard(page);
+  const today = page.locator('.column.today');
+  await addTasks(today, ['One', 'Two', 'Three']);
+  await addTasks(page.locator('.column.later'), ['Next up']);
+  const jumps = page.getByRole('navigation', { name: 'Jump to column' });
+  await expect(jumps.getByRole('button', { name: 'Today' })).toHaveAccessibleDescription('3 tasks');
+  await jumps.getByRole('button', { name: 'Later' }).press('Enter');
+  await expect(page.locator('.column.later')).toBeFocused();
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(jumps).toBeHidden();
+  const cards = today.getByRole('article');
+  await cards.first().press('ArrowDown');
+  await expect(cards.nth(1)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(cards.last()).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.column.later article')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Home');
+  await expect(cards.first()).toBeFocused();
+  const draft = today.locator('input');
+  await draft.fill('A new task');
+  await draft.press('ArrowRight');
+  await expect(draft).toBeFocused();
+  await expect(cards).toHaveCount(3);
+  await page.setViewportSize({ width: 320, height: 610 });
+  await expect(jumps).toBeVisible();
+  expect(await jumps.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+});

@@ -5,7 +5,13 @@ import { Select, TagButton, DatePicker } from './pickers';
 import { columns, message, mutate } from './store';
 import { availableTags, normalizeTags } from '../tags.js';
 import { localReminderValue, reminderFromInput } from '../dates.js';
-import { editorPatch, reminderIsToday, TaskEditConflict } from '../offline-model.js';
+import {
+  editorPatch,
+  NOTES_LIMIT,
+  reminderIsToday,
+  TaskEditConflict,
+  TITLE_LIMIT,
+} from '../offline-model.js';
 
 const exits = {
   close: { title: 'Discard your unsaved changes?', action: 'Discard changes' },
@@ -61,7 +67,15 @@ export function Editor({
     [error, setError] = useState(''),
     [tagError, setTagError] = useState(''),
     [busy, setBusy] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const tagInput = useRef<HTMLInputElement>(null);
+  const titleTooLong = title.trim().length > TITLE_LIMIT;
+  const notesTooLong = notes.trim().length > NOTES_LIMIT;
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (active?.matches('input, textarea') && form.current?.contains(active))
+      active.scrollIntoView({ block: 'nearest' });
+  }, [titleTooLong, notesTooLong, tagError]);
   const catalog = useMemo(() => availableTags(board), [board]);
   const serialized = JSON.stringify({
     title,
@@ -121,9 +135,7 @@ export function Editor({
       return false;
     }
   })();
-  useEffect(() => {
-    if (today && column !== 'done') setColumn('today');
-  }, [today, column]);
+  const effectiveColumn = today && column !== 'done' ? 'today' : column;
   function tagsWithInput() {
     try {
       return normalizeTags(tag.trim() ? [...tags, tag] : tags);
@@ -160,6 +172,14 @@ export function Editor({
   function save(expected?: Task) {
     if (busy || pending) return;
     setConflict(null);
+    if (titleTooLong || notesTooLong) {
+      const field = form.current?.querySelector<HTMLElement>(
+        titleTooLong ? '#task-title' : '#task-notes',
+      );
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
     const all = tagsWithInput();
     if (!all) return;
     void run(async () => {
@@ -167,7 +187,7 @@ export function Editor({
         title: title.trim(),
         notes: notes.trim(),
         tags: all,
-        status: today && column !== 'done' ? ('today' as const) : column,
+        status: effectiveColumn,
         category,
         dueDate: due || null,
         schedule: start ? { start, duration: Number(duration) } : null,
@@ -187,6 +207,7 @@ export function Editor({
   return (
     <Dialog
       id="task-dialog"
+      fitViewport
       title={task ? 'Edit task' : 'New task'}
       className="task-dialog"
       onClose={() => requestExit('close')}
@@ -195,6 +216,7 @@ export function Editor({
     >
       <form
         id="task-form"
+        ref={form}
         inert={busy}
         onFocus={(e) => {
           if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest' });
@@ -215,10 +237,12 @@ export function Editor({
           if (!conflict) save();
         }}
       >
-        <label className="field">
-          Task
+        <div className="field">
+          <label htmlFor="task-title">Task</label>
           <input
             id="task-title"
+            aria-invalid={titleTooLong}
+            aria-describedby={titleTooLong ? 'task-title-error' : undefined}
             value={title}
             onChange={(e) => {
               const value = e.target.value;
@@ -226,24 +250,34 @@ export function Editor({
               setTitle(value);
             }}
             required
-            maxLength={240}
             placeholder="What needs doing?"
             autoFocus
           />
-        </label>
-        <label className="field">
-          <span>
+          {titleTooLong && (
+            <p className="form-error" id="task-title-error" role="alert">
+              Shorten the title to {TITLE_LIMIT} characters or fewer.
+            </p>
+          )}
+        </div>
+        <div className="field">
+          <label htmlFor="task-notes">
             Notes <span className="optional">optional</span>
-          </span>
+          </label>
           <textarea
             id="task-notes"
+            aria-invalid={notesTooLong}
+            aria-describedby={notesTooLong ? 'task-notes-error' : undefined}
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            maxLength={10000}
             placeholder="Details or a link"
           />
-        </label>
+          {notesTooLong && (
+            <p className="form-error" id="task-notes-error" role="alert">
+              Use up to {NOTES_LIMIT.toLocaleString('en-US')} characters.
+            </p>
+          )}
+        </div>
         <div className="field tag-field">
           <label htmlFor="task-tag-input">
             Tags <span className="optional">optional</span>
@@ -255,7 +289,13 @@ export function Editor({
                 className="tag-chip"
                 key={t}
                 aria-label={'Remove tag ' + t}
-                onClick={() => {
+                onClick={(e) => {
+                  if (e.detail === 0) {
+                    const neighbor =
+                      e.currentTarget.nextElementSibling ?? e.currentTarget.previousElementSibling;
+                    if (neighbor instanceof HTMLElement) neighbor.focus();
+                    else tagInput.current?.focus();
+                  }
                   setTags(tags.filter((v) => v !== t));
                   setTagError('');
                 }}
@@ -265,6 +305,11 @@ export function Editor({
               </button>
             ))}
           </div>
+          {tagError && (
+            <p className="form-error" id="task-tag-error" role="alert">
+              {tagError}
+            </p>
+          )}
           <div className="tag-entry">
             <input
               id="task-tag-input"
@@ -302,11 +347,7 @@ export function Editor({
               }}
             />
           </div>
-          {tagError ? (
-            <p className="form-error" id="task-tag-error" role="alert">
-              {tagError}
-            </p>
-          ) : (
+          {!tagError && (
             <p className="schedule-hint" id="task-tag-hint">
               Press Enter to add · up to 10 tags
             </p>
@@ -317,7 +358,7 @@ export function Editor({
             Column
             <Select
               label="Column"
-              value={column}
+              value={effectiveColumn}
               options={Object.entries(columns).map(([value, label]) => ({
                 value,
                 label,
@@ -356,7 +397,15 @@ export function Editor({
             }
           }}
         >
-          <summary>Schedule, due date &amp; reminder</summary>
+          <summary
+            onClick={(e) => {
+              const summary = e.currentTarget;
+              if (!summary.closest('details')!.open)
+                requestAnimationFrame(() => summary.scrollIntoView({ block: 'start' }));
+            }}
+          >
+            Schedule, due date &amp; reminder
+          </summary>
           <div className="field-row schedule-fields">
             <label className="field">
               Scheduled start ({board.timezone})

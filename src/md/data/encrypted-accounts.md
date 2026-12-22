@@ -23,3 +23,5 @@ HTTPS requests must use the host-prefixed session cookie even when TLS terminate
 The live SQLite database and its sidecars contain credential verifiers, push secrets, and account data. Restrict these files to their owner when creating or reopening a supported database.
 
 Keep invitation and sign-in forms usable with a password manager. Give the login identifier a stable form name, disable spelling and case changes, and keep the invitation ID visible. Read the submitted sign-in ID even when autofill sends no keyboard event. A failed sign-in must not promise that workspace data has already been saved. Sign-in artwork must require no third-party requests or account data.
+
+Before creating a readable export, show its scope and explain that anyone with the downloaded file can read it. Both formats include archived tasks and ignore filters. Distinguish the reimportable Markdown task list from the more detailed JSON record. Neither includes files or local history. Keep downloads local to the unlocked workspace and wait for the initial task download.

@@ -11,6 +11,35 @@ export function useUnsavedChanges(dirty: boolean) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 }
+
+function fitDialogViewport(dialog: HTMLDialogElement) {
+  const viewport = window.visualViewport;
+  // A phone keyboard can shrink and pan the visual viewport without resizing the page.
+  function place() {
+    const visible = viewport?.scale === 1 ? viewport : null;
+    const height = visible?.height ?? innerHeight;
+    const top = visible?.offsetTop ?? 0;
+    const bottom = Math.max(0, innerHeight - height - top);
+    dialog.style.setProperty('--dialog-height', height + 'px');
+    dialog.style.setProperty('--dialog-top', top + 'px');
+    dialog.style.setProperty('--dialog-bottom', bottom + 'px');
+    dialog.toggleAttribute('data-compact', height < 400);
+  }
+  function resize() {
+    place();
+    if (viewport && viewport.scale !== 1) return;
+    const active = document.activeElement;
+    if (active?.closest('dialog') === dialog) active.scrollIntoView({ block: 'nearest' });
+  }
+  resize();
+  const abort = new AbortController();
+  const options = { signal: abort.signal };
+  window.addEventListener('resize', resize, options);
+  viewport?.addEventListener('resize', resize, options);
+  viewport?.addEventListener('scroll', place, options);
+  return () => abort.abort();
+}
+
 export function Dialog({
   id,
   title,
@@ -20,6 +49,7 @@ export function Dialog({
   busy = false,
   animateClose = true,
   focusInput = true,
+  fitViewport = false,
 }: {
   id: string;
   title: string;
@@ -29,6 +59,7 @@ export function Dialog({
   busy?: boolean;
   animateClose?: boolean;
   focusInput?: boolean;
+  fitViewport?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     close = useRef(onClose),
@@ -45,6 +76,9 @@ export function Dialog({
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
+  useLayoutEffect(() => {
+    if (fitViewport) return fitDialogViewport(ref.current!);
+  }, [fitViewport]);
   // Plays the exit animation on the live dialog, then lets the owner unmount it.
   // Programmatic closes (save, lock) bypass this and stay immediate.
   function dismiss() {

@@ -15,6 +15,7 @@ import {
   weekDays,
   type CalendarEntry,
 } from '../calendar-model.js';
+import { reminderStateLabel } from '../dates.js';
 import { Icon } from './icons';
 import { Dialog } from './dialog';
 import { WeekGrid } from './week-grid';
@@ -65,7 +66,7 @@ function CalendarTask({
   const reminder = entry.reminder ? workspaceClock(Date.parse(task.reminderAt!), timezone) : '';
   const meta = [
     range,
-    reminder ? 'Reminder ' + reminder : '',
+    reminder ? 'Reminder ' + reminder + reminderStateLabel(task) : '',
     entry.due ? (overdue ? 'Overdue' : 'Due') : '',
   ].filter(Boolean);
   const detail = !chip ? (
@@ -115,6 +116,7 @@ export function CalendarView({
   const [anchor, setAnchor] = useState(today),
     [selected, setSelected] = useState(today),
     [todayRequest, setTodayRequest] = useState(0),
+    [agendaOpen, setAgendaOpen] = useState(false),
     [dueDay, setDueDay] = useState<string | null>(null);
   const agenda = useRef<HTMLElement>(null);
   const selectedDate = useRef<HTMLButtonElement>(null);
@@ -183,6 +185,25 @@ export function CalendarView({
   );
   const selectedEntries = month.find((cell) => cell?.day === selected)?.list ?? [];
   const deadlines = dueDay ? (byDay.get(dueDay) ?? []).filter((entry) => entry.due) : [];
+  const period = periodLabel(mode, anchor, days);
+  const agendaList = (day: string, entries: CalendarEntry[]) => (
+    <div className="calendar-list">
+      {entries.map((entry) => (
+        <CalendarTask
+          key={entry.task.id}
+          entry={entry}
+          day={day}
+          today={today}
+          timezone={board.timezone}
+          edit={(task) => {
+            setDueDay(null);
+            setAgendaOpen(false);
+            edit(task);
+          }}
+        />
+      ))}
+    </div>
+  );
   return (
     <section
       id="calendar-view"
@@ -191,9 +212,21 @@ export function CalendarView({
       aria-labelledby="calendar-title"
     >
       <header className="view-heading calendar-heading">
-        <h2 id="calendar-title" aria-live="polite">
-          {periodLabel(mode, anchor, days)}
-        </h2>
+        <div className="calendar-period">
+          <h2 id="calendar-title" aria-live="polite">
+            {period}
+          </h2>
+          {mode !== 'month' && (
+            <button
+              type="button"
+              className="secondary-button agenda-trigger"
+              aria-haspopup="dialog"
+              onClick={() => setAgendaOpen(true)}
+            >
+              <Icon name="agenda" /> Agenda
+            </button>
+          )}
+        </div>
         <div className="calendar-controls">
           <div className="segmented" role="group" aria-label="Calendar layout">
             {(Object.keys(modes) as Mode[]).map((m) => (
@@ -328,18 +361,7 @@ export function CalendarView({
               {addButton(selected)}
             </header>
             {selectedEntries.length ? (
-              <div className="calendar-list">
-                {selectedEntries.map((e) => (
-                  <CalendarTask
-                    key={e.task.id}
-                    day={selected}
-                    entry={e}
-                    today={today}
-                    timezone={board.timezone}
-                    edit={edit}
-                  />
-                ))}
-              </div>
+              agendaList(selected, selectedEntries)
             ) : (
               <p className="calendar-empty">No tasks on this day.</p>
             )}
@@ -367,31 +389,46 @@ export function CalendarView({
           )}
         />
       )}
+      {agendaOpen && (
+        <Dialog id="range-agenda" title="Agenda" onClose={() => setAgendaOpen(false)}>
+          <p>
+            {period} · {board.timezone}
+          </p>
+          <div className="agenda-days">
+            {days.map((day) => {
+              const entries = dayAgenda(day, byDay.get(day) ?? [], board.timezone);
+              if (!entries.length) return null;
+              return (
+                <section key={day}>
+                  <h3 aria-current={day === today ? 'date' : undefined}>
+                    {day === today ? 'Today · ' : ''}
+                    {fullDate(day)}
+                  </h3>
+                  {agendaList(day, entries)}
+                </section>
+              );
+            })}
+            {!days.some((day) => byDay.has(day)) && (
+              <p className="calendar-empty">
+                {route.tag || route.category !== 'all'
+                  ? 'No tasks match your filters on these dates.'
+                  : 'No scheduled tasks, reminders or deadlines on these dates.'}
+              </p>
+            )}
+          </div>
+        </Dialog>
+      )}
       {dueDay && (
         <Dialog
           id="calendar-deadlines"
           title={`Due on ${fullDate(dueDay)}`}
           onClose={() => setDueDay(null)}
         >
-          <div className="calendar-list">
-            {deadlines.length ? (
-              deadlines.map((entry) => (
-                <CalendarTask
-                  key={entry.task.id}
-                  entry={entry}
-                  day={dueDay}
-                  today={today}
-                  timezone={board.timezone}
-                  edit={(task) => {
-                    setDueDay(null);
-                    edit(task);
-                  }}
-                />
-              ))
-            ) : (
-              <p className="calendar-empty">No tasks due on this day.</p>
-            )}
-          </div>
+          {deadlines.length ? (
+            agendaList(dueDay, deadlines)
+          ) : (
+            <p className="calendar-empty">No tasks due on this day.</p>
+          )}
         </Dialog>
       )}
       <p className="calendar-note">

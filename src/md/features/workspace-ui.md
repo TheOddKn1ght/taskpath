@@ -79,3 +79,19 @@ A checkmark can send a task far outside the viewport, especially in Today focus.
 Clicking a task's note preview or date should open the full task. Keep timers, tags, menus and drag gestures independent. Mark the selected tag on matching cards and let a second press remove that tag filter. Support Control or Command with Z while a workspace Undo notice is visible. Leave text editing, dialogs and menus in control of their own keyboard input.
 
 Quick entry should stay ready for another task after saving. If focus moved elsewhere during the save, leave it there.
+
+Keep the search field, count and filter toggle reachable while reading results or browsing a long tag list. Use one scrolling area below them and fit it above the phone keyboard. Let people clear restrictive filters without losing their words. Keep keyboard navigation continuous across result pages, with one tab stop in the list. Preserve the query, filters and position when returning from task details. Limit note previews to whole graphemes without scanning every character again as the selection moves.
+
+Show scheduled starts, deadlines and reminder times in search and Stats review results so people can distinguish similar tasks without opening them. Match the board's time conventions. Keep long tags and chart tooltips within the available width.
+
+Keep up to ten recent completion, archive and deletion actions available for Undo in the unlocked workspace. Show one action at a time, newest first, with enough context to identify its task. Pause the timeout while the user hovers over the notice or focuses its controls. Clear the history on dismissal, timeout or lock.
+
+Retire an Undo action when its task is reopened, restored or edited. Keep older unrelated actions usable. For a batch, keep the action as long as any of its tasks can still be restored. Recheck the version at the time of the write in case of a race.
+
+On a long board, use the arrow keys to reach neighboring cards without tabbing through every control. Home and End reach the first and last cards in a group. Keep normal keyboard behavior inside controls. Make column jumps and filtered counts available when the board spans multiple rows. Base the desktop column count on the available board width so collapsing the sidebar can reveal the full board. Give deadlines distinct text and shape even when a card also has a schedule.
+
+In Week and 3 days, offer an agenda for the visible dates. This gives narrow or overlapping blocks a full-size target without changing the schedule, layout preference or scroll position. Use the same filtered entries, order and time details as the Month agenda. Keep the time visible on compact blocks when it fits. Keep date headers available for adding deadlines. Identify paused or dismissed reminders in agendas and search results.
+
+Keep pasted titles and notes intact in the draft when they exceed the task limits. Identify the field that needs shortening and let the user correct it before saving. Keep the active field and its error visible as the phone keyboard opens. Reveal scheduling controls when expanded and keep keyboard focus near a removed tag.
+
+A reminder for today temporarily shows Today as the draft column. If the reminder changes before saving, return to the user's chosen column. Saving with the reminder still applies the usual Today rule.

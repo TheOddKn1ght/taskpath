@@ -27,11 +27,54 @@
   line-height: 1.5;
 }
 
+.calendar-period,
 .calendar-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.calendar-heading {
+  align-items: center;
+}
+.calendar-period {
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+.agenda-trigger svg {
+  width: 16px;
+  height: 16px;
+}
+#range-agenda[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: 520px;
+}
+#range-agenda > p {
+  margin: 6px 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.agenda-days {
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0 -6px -6px;
+  padding: 6px;
+  border-top: 1px solid var(--line);
+  scroll-padding: 6px;
+}
+.agenda-days h3 {
+  font-size: 14px;
+  margin: 16px 0 10px;
+}
+.agenda-days h3[aria-current] {
+  color: var(--accent);
+}
+.agenda-days .calendar-empty {
+  padding: 20px 0;
+  line-height: 1.6;
 }
 
 .segmented {
@@ -300,7 +343,7 @@
   margin-top: 16px;
 }
 
-#calendar-deadlines .calendar-task {
+.calendar-list .calendar-task {
   min-height: 44px;
   justify-content: center;
 }
@@ -372,6 +415,15 @@
   }
 }
 @media (max-width: 760px) {
+  .calendar-period {
+    gap: 4px;
+  }
+  .calendar-period .agenda-trigger {
+    min-height: 44px;
+    padding: 0 8px;
+    gap: 6px;
+    font-size: 13px;
+  }
   .calendar-heading {
     flex-direction: column;
     align-items: stretch;
@@ -616,6 +668,9 @@
 @container (height < 28px) and (width >= 115px) {
   .week-block span {
     padding-right: 72px;
+  }
+  .week-block.is-reminder span {
+    padding-right: 38px;
   }
   .week-block small {
     display: block;

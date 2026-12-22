@@ -72,6 +72,96 @@ test('keyboard save validates and keeps the task and pending tag offline', async
   await expect(page.getByRole('button', { name: 'Remove tag review' })).toBeVisible();
 });
 
+test('long pastes stay intact until corrected in quick entry and the editor', async ({ page }) => {
+  const later = page.locator('.column.later');
+  await later.locator('.quick-add-trigger').click();
+  const quick = later.locator('.quick-add input');
+  const longTitle = 'a'.repeat(240) + ' ending';
+  await quick.fill(longTitle);
+  await quick.press('Enter');
+  await expect(quick).toHaveValue(longTitle);
+  await expect(quick).toHaveAccessibleDescription(/240 characters/);
+  await expect(later.locator('.task-card')).toHaveCount(0);
+  await quick.fill('Walk');
+  await quick.press('Enter');
+  await later.locator('.task-title').click();
+
+  const title = page.locator('#task-title');
+  const notes = page.locator('#task-notes');
+  const longNotes = 'b'.repeat(10000) + ' ending';
+  await title.fill(longTitle);
+  await notes.fill(longNotes);
+  await notes.press('Control+Enter');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue(longTitle);
+  await expect(title).toHaveAccessibleDescription(/240 characters/);
+  await title.fill('Walk in the park');
+  await page.locator('#save-task').click();
+  await expect(notes).toBeFocused();
+  await expect(notes).toHaveValue(longNotes);
+  await expect(notes).toHaveAccessibleDescription(/10,000 characters/);
+  await page.setViewportSize({ width: 320, height: 260 });
+  await expect(notes).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#task-notes-error')).toBeInViewport({ ratio: 1 });
+  await notes.fill('Bring water');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await notes.press('Control+Enter');
+  await expect(later.locator('.task-title')).toHaveText('Walk in the park');
+  await later.locator('.task-title').click();
+  await expect(notes).toHaveValue('Bring water');
+});
+
+test('phone editor keeps keyboard focus, tag errors and expanded dates in view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.locator('#new-task').click();
+  await page.locator('#task-title').fill('Review notes');
+  await page.locator('#save-task').click();
+  await page.locator('.task-title').click();
+  const tag = page.locator('#task-tag-input');
+  for (const name of ['home', 'work']) {
+    await tag.fill(name);
+    await tag.press('Enter');
+  }
+  await page.getByRole('button', { name: 'Remove tag work' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove tag home' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(tag).toBeFocused();
+  await tag.fill('x'.repeat(33));
+  await tag.press('Enter');
+  const error = page.locator('#task-tag-error');
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 320, height: 260 });
+  await expect(tag).toBeInViewport({ ratio: 1 });
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#save-task')).toBeInViewport({ ratio: 1 });
+  await tag.fill('');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.locator('#task-schedule summary').click();
+  await expect(page.getByRole('button', { name: /^Scheduled start:/ })).toBeInViewport({
+    ratio: 1,
+  });
+});
+
+test('clearing a temporary reminder for today restores the chosen draft column', async ({
+  page,
+}) => {
+  await page.locator('#new-task').click();
+  const column = page.getByRole('button', { name: /^Column:/ });
+  await column.click();
+  await page.getByRole('option', { name: 'This Week' }).click();
+  await page.locator('#task-schedule summary').click();
+  await page.getByRole('button', { name: /^Remind me:/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Remind me' });
+  await picker.getByRole('button', { name: 'Today' }).click();
+  await picker.getByLabel('Time (HH:mm)').fill('12:00');
+  await picker.getByRole('button', { name: 'Apply' }).click();
+  await expect(column).toHaveText('Today');
+  await page.getByRole('button', { name: 'Clear dates' }).click();
+  await expect(column).toHaveText('This Week');
+});
+
 test('tag search picks the exact name and lets Down reach the first partial match', async ({
   page,
 }) => {

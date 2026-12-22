@@ -170,13 +170,16 @@ function timestamp(value: unknown) {
     throw new Error('Choose a valid timestamp with a timezone.');
   return new Date(value).toISOString();
 }
+export const TITLE_LIMIT = 240;
+export const NOTES_LIMIT = 10_000;
+
 export function validate(task: unknown): asserts task is Task {
   if (!task || typeof task !== 'object' || Array.isArray(task)) throw new Error('Invalid value.');
   const value = task as Record<string, unknown>;
-  if (typeof value.title !== 'string' || !value.title.trim() || value.title.length > 240)
-    throw new Error('Task must be between 1 and 240 characters.');
-  if (typeof value.notes !== 'string' || value.notes.length > 10000)
-    throw new Error('Notes must be at most 10000 characters.');
+  if (typeof value.title !== 'string' || !value.title.trim() || value.title.length > TITLE_LIMIT)
+    throw new Error(`Task must be between 1 and ${TITLE_LIMIT} characters.`);
+  if (typeof value.notes !== 'string' || value.notes.length > NOTES_LIMIT)
+    throw new Error(`Notes must be at most ${NOTES_LIMIT} characters.`);
   if (
     typeof value.status !== 'string' ||
     !['later', 'week', 'today', 'done'].includes(value.status) ||

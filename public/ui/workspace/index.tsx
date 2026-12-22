@@ -14,6 +14,7 @@ import { GuideCopy } from '../copy';
 import { DayComplete } from '../day-complete';
 import { Dialog } from '../dialog';
 import { Editor } from '../editor';
+import { ExportDialog, useDownload } from '../export';
 import { Files, useFileUploads } from '../files';
 import { ImportDialog } from '../import';
 import { Nickname } from '../nickname';
@@ -40,7 +41,8 @@ export function Workspace({ theme, privacy }: { theme: () => void; privacy: () =
   const state = useSyncExternalStore(subscribe, getSnapshot),
     { board, route } = state;
   const uploads = useFileUploads();
-  const { notify, run, notice } = useToast();
+  const download = useDownload(board?.day);
+  const { notify, run, notice } = useToast(board);
   const {
     actions,
     editor,
@@ -119,7 +121,7 @@ export function Workspace({ theme, privacy }: { theme: () => void; privacy: () =
           createTask={() => create(route.focus === 'today' ? 'today' : 'later')}
           options={options}
         />
-        {state.error && <SyncError error={state.error} run={run} />}
+        {state.error && <SyncError error={state.error} />}
         {route.view === 'board' && board && rolloverDismissed !== currentReview && (
           <RolloverNotice
             board={board}
@@ -221,7 +223,7 @@ export function Workspace({ theme, privacy }: { theme: () => void; privacy: () =
           }
           restore={() =>
             run(async () => {
-              await mutate(`/api/tasks/${archived.id}/unarchive`, 'POST');
+              await actions.restore(archived);
               closeDetails();
             })
           }
@@ -251,6 +253,14 @@ export function Workspace({ theme, privacy }: { theme: () => void; privacy: () =
       )}{' '}
       {modal === 'push' && <PushDialog close={closeModal} />}{' '}
       {modal === 'import' && <ImportDialog close={closeModal} notify={notify} />}{' '}
+      {modal === 'export' && board && (
+        <ExportDialog
+          board={board}
+          syncComplete={state.syncComplete}
+          download={download}
+          close={closeModal}
+        />
+      )}
       {modal === 'guide' && (
         <Dialog id="guide-dialog" title="How it works" onClose={closeModal}>
           <GuideCopy timezone={board?.timezone} />

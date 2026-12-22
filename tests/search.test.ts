@@ -178,3 +178,22 @@ test('review links return the tasks behind filtered board and statistics counts'
   expect(review({ status: 'done' })).toEqual(['done']);
   expect(review({ status: 'later' })).toEqual(['dismissed', 'due', 'old']);
 });
+
+test('note preview keeps whole graphemes at both edges and retains highlight offsets', () => {
+  const match = 'cafe\u0301';
+  const prefix = '👩‍💻' + 'x'.repeat(42);
+  const suffix = '🇨🇦';
+  const snippet = noteSnippet(
+    prefix + match + suffix + '!',
+    [[prefix.length, prefix.length + match.length]],
+    42 + match.length + 1,
+  );
+  expect(snippet).toEqual({
+    text: 'x'.repeat(42) + match + suffix,
+    before: true,
+    after: true,
+    ranges: [[42, 42 + match.length]],
+  });
+  expect(noteSnippet('👩‍💻', [], 1).text).toBe('👩‍💻');
+  expect(noteSnippet('', []).text).toBe('');
+});

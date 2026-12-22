@@ -8,6 +8,7 @@ export interface BoardActions {
   create: (status: Status) => void;
   remove: (t: Task) => Promise<void>;
   archive: (t: Task) => Promise<void>;
+  restore: (t: Task) => Promise<void>;
   notify: (s: string) => void;
 }
 
@@ -47,6 +48,6 @@ export function createTaskActions(actions: BoardActions, groups: Record<Status, 
     addToTracking: (task: Task) => run(() => addToTracking(task)),
     archive: (task: Task) => run(() => actions.archive(task)),
     remove: (task: Task) => run(() => actions.remove(task)),
-    restore: (task: Task) => run(() => mutate(`/api/tasks/${task.id}/unarchive`, 'POST')),
+    restore: (task: Task) => run(() => actions.restore(task)),
   };
 }

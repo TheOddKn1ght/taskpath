@@ -215,35 +215,15 @@
     position: sticky;
     top: env(safe-area-inset-top);
     z-index: 4;
-    display: flex;
-    background: var(--paper);
-    border-bottom: 1px solid var(--line);
     margin-block: -6px;
-  }
-  .column-links button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1 1 auto;
-    gap: 5px;
-    min-height: 44px;
-    padding: 0 2px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 550;
   }
   .column-links button[aria-current] {
     color: var(--accent);
     box-shadow: inset 0 -2px var(--accent);
   }
-  .column-links button:is(:hover, :focus-visible) {
-    background: var(--hover);
-    color: var(--accent);
-    outline-offset: -2px;
-  }
-  .column-links svg {
-    width: 15px;
-    height: 15px;
+  .column-links button[aria-current] span {
+    background: var(--green);
+    color: var(--on-green);
   }
   #main:has(.task-card.dragging) :is(.column-links, #new-task) {
     visibility: hidden;
@@ -272,7 +252,6 @@
   .column-header .column-add {
     width: 44px;
     height: 44px;
-    margin-right: -6px;
   }
   .column-title h2 {
     font-size: 15px;
@@ -462,7 +441,6 @@
   .sidebar-collapsed #sidebar nav button {
     font-size: 10px;
   }
-  .column-links svg,
   .app-header.inline-add .brand-mark {
     display: none;
   }
@@ -492,7 +470,7 @@
     width: 76px;
     margin: 0;
   }
-  body:has(.app-header:not(.inline-add) #new-task:not([hidden])) #toast:has(#toast-action) {
+  #root:has(.app-header:not(.inline-add) #new-task:not([hidden])) > #toast:has(#toast-action) {
     bottom: calc(var(--mobile-tabs-height) + env(safe-area-inset-bottom) + 16px);
     left: max(12px, env(safe-area-inset-left));
     transform: none;

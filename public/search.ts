@@ -249,11 +249,15 @@ export function searchTasks(
   );
 }
 export function noteSnippet(text: string, ranges: MatchRange[], length = 160) {
-  let start = Math.max(0, (ranges[0]?.[0] ?? 0) - 45);
-  // Do not split a grapheme at either edge of a snippet.
-  const parts = [...graphemes.segment(text)];
-  start = parts.find((p) => p.index >= start)?.index ?? 0;
-  const end = parts.find((p) => p.index >= start + length)?.index ?? text.length;
+  const parts = graphemes.segment(text);
+  // Round each edge up without materializing thousands of unused graphemes.
+  const boundary = (offset: number) => {
+    if (offset <= 0) return 0;
+    const part = parts.containing(offset - 1);
+    return part ? part.index + part.segment.length : text.length;
+  };
+  const start = boundary((ranges[0]?.[0] ?? 0) - 45);
+  const end = boundary(start + length);
   return {
     text: text.slice(start, end),
     before: start > 0,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { ClientStore as Store } from './client-helpers';
-import { dueLabel, localReminderValue, reminderFromInput } from '../public/dates.js';
+import { dueLabel, relativeDay, localReminderValue, reminderFromInput } from '../public/dates.js';
 
 let now: Date;
 let store: Store;
@@ -58,9 +58,13 @@ test('missed reminders remain due after downtime; completed/deleted tasks never 
 });
 
 test('card date labels use calendar days across month/year boundaries', () => {
-  expect(dueLabel('2026-09-03', '2026-09-03')).toBe('Today');
-  expect(dueLabel('2027-01-01', '2026-12-31')).toBe('Tomorrow');
+  expect(relativeDay('2026-09-03', '2026-09-03')).toBe('Today');
+  expect(relativeDay('2027-01-01', '2026-12-31')).toBe('Tomorrow');
+  expect(relativeDay('2026-09-02', '2026-09-03')).toBe('Sep 2');
   expect(dueLabel('2026-09-02', '2026-09-03')).toBe('Overdue · Sep 2');
+  expect(dueLabel('2026-09-02', '2026-09-03', false)).toBe('Due Sep 2');
+  expect(dueLabel('2026-09-03', '2026-09-03')).toBe('Due today');
+  expect(dueLabel('2027-01-01', '2026-12-31')).toBe('Due tomorrow');
 });
 
 test('datetime inputs round-trip in the device timezone and reject normalized invalid input', () => {

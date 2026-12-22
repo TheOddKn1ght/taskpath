@@ -12,6 +12,7 @@
 
 .workspace-content {
   min-width: 0;
+  container: workspace / inline-size;
 }
 
 #sidebar {

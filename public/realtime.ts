@@ -17,6 +17,7 @@ interface RealtimeOptions {
       | 'userId'
       | 'pending'
       | 'syncComplete'
+      | 'online'
       | 'error'
       | 'reminderOutbox'
     > & { board?: unknown }
@@ -162,11 +163,13 @@ export function createRealtime({
       if (!active()) return;
       await reconcile();
       const record = await localState();
-      if (record.locked || record.inactive || record.authRequired || !record.board) return;
+      if (record.locked || record.inactive || record.authRequired) return;
+      const failed = record.online === false || !!record.error;
+      if (!record.board && !failed) return;
       if (
+        failed ||
         socket?.readyState !== 1 ||
         record.pending?.length ||
-        record.error ||
         Object.keys(record.reminderOutbox || {}).length ||
         record.syncComplete === false ||
         now() - lastPull >= recoveryMs ||

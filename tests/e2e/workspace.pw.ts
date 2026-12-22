@@ -200,6 +200,8 @@ test('statistics keep planning and deadline counts together across screen sizes'
   await page.locator('[data-view="stats"]').click();
   for (const width of [320, 761, 960, 1440]) {
     await page.setViewportSize({ width, height: 720 });
+    const stats = page.locator('#stats-view');
+    expect(await stats.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     for (const heading of ['stats-now', 'stats-trends']) {
       const tiles = page.locator('#' + heading + ' + .stat-tiles');
       const rows = await tiles.evaluate((grid) => {
@@ -331,4 +333,108 @@ test('Time shows running timers hidden by filters and Undo leaves them paused', 
   await expect(page.getByRole('button', { name: 'Resume timer for Edit copy' })).toBeVisible();
   await expect(nav).toHaveAccessibleDescription('');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('Undo keeps recent actions in reverse order through another save and clears on lock', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await context.setOffline(true);
+  await addTask(page, 'First task');
+  await addTask(page, 'Second task');
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await page.getByRole('button', { name: 'Complete First task' }).press('Space');
+  await expect(undo).toHaveAccessibleDescription('Completed · First task');
+  await page.getByRole('button', { name: 'Second task', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete task', exact: true }).click();
+  await expect(undo).toHaveAccessibleDescription('Deleted · Second task');
+  await addTask(page, 'Another save');
+  await expect(page.locator('#toast-message')).toContainText('Task added');
+  await expect(undo).toHaveAccessibleDescription('Deleted · Second task');
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  await undo.click();
+  await expect(page.getByRole('button', { name: 'Second task', exact: true })).toBeVisible();
+  await expect(undo).toHaveAccessibleDescription('Completed · First task');
+  await page.keyboard.press('Meta+z');
+  await expect(page.locator('.column.done .task-title')).toHaveCount(0);
+  await expect(undo).toHaveCount(0);
+  await page.getByRole('button', { name: 'Complete First task' }).press('Space');
+  await expect(undo).toBeVisible();
+  await page.locator('.app-menu').click();
+  await page.getByRole('menuitem', { name: 'Lock', exact: true }).click();
+  await expect(page.locator('#unlock-password')).toBeVisible();
+  await expect(page.locator('#toast')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('First task');
+});
+
+test('readable exports require a choice and include archived and filtered tasks offline', async ({
+  page,
+  context,
+}) => {
+  await context.setOffline(true);
+  await addTask(page, 'Finish the checklist');
+  await addTask(page, 'Past project');
+  await page.getByRole('button', { name: 'Past project', exact: true }).click();
+  await page.getByRole('button', { name: 'Archive task', exact: true }).click();
+  await expect(page.locator('.task-title')).toHaveCount(1);
+  await page.evaluate(() => (location.hash = '#board?category=work'));
+  await expect(page.locator('.task-title')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 560 });
+  const names: string[] = [];
+  page.on('download', (d) => names.push(d.suggestedFilename()));
+  const open = async () => {
+    await page.locator('.app-menu').click();
+    await page.getByRole('menuitem', { name: 'Export tasks…' }).click();
+  };
+  await open();
+  const dialog = page.locator('#export-dialog');
+  await expect(dialog).toContainText('unencrypted');
+  await expect(dialog).toContainText('1 on board · 1 archived');
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(names).toHaveLength(0);
+  for (const format of ['Markdown', 'JSON']) {
+    await open();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: 'Download ' + format, exact: true }).click(),
+    ]);
+    const data = await download.createReadStream();
+    let content = '';
+    data.setEncoding('utf8');
+    for await (const chunk of data) content += chunk;
+    expect(content).toContain('Finish the checklist');
+    expect(content).toContain('Past project');
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(names).toHaveLength(2);
+});
+
+test('reopening or restoring skips obsolete Undo actions and preserves unrelated ones', async ({
+  page,
+}) => {
+  await addTask(page, 'Alpha');
+  await addTask(page, 'Beta');
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await page.getByRole('button', { name: 'Complete Alpha' }).click();
+  await expect(undo).toHaveAccessibleDescription('Completed · Alpha');
+  await page.getByRole('button', { name: 'Complete Beta' }).click();
+  await expect(undo).toHaveAccessibleDescription('Completed · Beta');
+  await page.getByRole('button', { name: 'Reopen Beta' }).click();
+  await expect(page.locator('#toast-message')).toContainText('Reopened');
+  await expect(undo).toHaveAccessibleDescription('Completed · Alpha');
+  await page.getByRole('button', { name: 'Beta', exact: true }).click();
+  await page.getByRole('button', { name: 'Archive task', exact: true }).click();
+  await expect(undo).toHaveAccessibleDescription('Archived · Beta');
+  await page.locator('[data-view="archive"]').click();
+  await page.getByRole('button', { name: 'Restore Beta' }).click();
+  await expect(page.locator('#toast-message')).toContainText('Restored to Today');
+  await expect(undo).toHaveAccessibleDescription('Completed · Alpha');
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  await page.locator('[data-view="board"]').click();
+  await expect(page.locator('.column.today .task-title')).toHaveText('Beta');
+  await expect(page.locator('.column.later .task-title')).toHaveText('Alpha');
 });

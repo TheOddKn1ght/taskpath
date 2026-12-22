@@ -434,12 +434,12 @@ button.stat-tile.is-warning .stat-value {
   font-size: 13px;
 }
 
-.chart-col:nth-child(-n + 2) .chart-tip {
+.chart-col:nth-child(-n + 4) .chart-tip {
   left: 0;
   translate: none;
 }
 
-.chart-col:nth-last-child(-n + 2) .chart-tip {
+.chart-col:nth-last-child(-n + 4) .chart-tip {
   right: 0;
   left: auto;
   translate: none;

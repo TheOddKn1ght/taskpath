@@ -399,6 +399,54 @@ test('connected idle polling waits for recovery while pending edits, wakes and n
   }
 });
 
+test('polling retries interrupted downloads before and after the socket connects', async () => {
+  const record = {
+    board: null as object | null,
+    online: false,
+    authRequired: false,
+    syncComplete: false,
+    error: null as string | null,
+  };
+  let calls = 0;
+  const client = createRealtime({
+    url: 'http://localhost',
+    Socket: FakeSocket,
+    active: () => true,
+    now: () => 1000,
+    localState: async () => record,
+    sync: async () => {
+      calls++;
+    },
+  });
+  try {
+    await client.reconcile();
+    expect(calls).toBe(0);
+    await client.poll();
+    expect(calls).toBe(1);
+    record.online = true;
+    record.error = 'Temporarily unavailable';
+    await client.poll();
+    expect(calls).toBe(2);
+    record.authRequired = true;
+    await client.poll();
+    expect(calls).toBe(2);
+    Object.assign(record, { board: {}, authRequired: false, error: null, syncComplete: true });
+    await client.reconcile();
+    FakeSocket.instances.at(-1)!.receive('ready');
+    await Bun.sleep(0);
+    await client.poll();
+    expect(calls).toBe(3);
+    record.online = false;
+    await client.poll();
+    expect(calls).toBe(4);
+    record.online = true;
+    await client.poll();
+    expect(calls).toBe(4);
+  } finally {
+    client.pause();
+  }
+});
+
 test('file retries and reminder metadata bypass the idle recovery delay', async () => {
   let calls = 0,
     filesPending = false;

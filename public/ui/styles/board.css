@@ -24,6 +24,59 @@
 
 .column-links {
   display: none;
+  grid-column: 1 / -1;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.column-links button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.column-links button:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--accent);
+  outline-offset: -2px;
+}
+.column-links svg {
+  width: 15px;
+  height: 15px;
+}
+.column-links span {
+  min-width: 19px;
+  padding-inline: 4px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+  background: var(--column);
+}
+@container workspace (width < 420px) {
+  .column-links svg {
+    display: none;
+  }
+}
+@container workspace (width < 320px) {
+  .column-links button {
+    gap: 3px;
+    font-size: 11px;
+  }
+  .column-links span {
+    font-size: 10px;
+    min-width: 16px;
+    padding-inline: 3px;
+  }
+}
+.column:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 
 .column-header {
@@ -221,12 +274,20 @@
   font-weight: 500;
 }
 
+.task-date:is(.overdue, .due-today) {
+  min-height: 22px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  font-weight: 550;
+}
 .task-date.overdue {
   color: var(--warning);
+  background: var(--error-bg);
 }
 
 .task-date.due-today {
   color: var(--accent);
+  background: var(--hover);
 }
 
 .is-done .task-dates {

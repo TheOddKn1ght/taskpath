@@ -26,6 +26,8 @@ Overlapping UI refreshes share a pending result and repeat the board read when a
 
 Before the first board download, a storage notification must not start another download. Otherwise a failed sync can trigger its own immediate retry loop. Show a recoverable error or sign-in action and allow retry on reconnect. Show loss of connectivity immediately even if the last sync succeeded, keeping counts of changes saved locally.
 
+A working live connection does not guarantee that task requests succeed. While the browser is online, retry interrupted requests on the next regular poll, including a failed first download. Allow an immediate manual retry alongside the status or download error. Keep it busy until the task request settles and report failures there so a retry cannot displace Undo. File transfers proceed independently.
+
 Key sources: `public/offline.ts`, `public/offline-model.ts`, `public/persistence.ts`, `public/sw.ts`, `src/store.ts`, and `src/db/workspace.ts`. Relevant checks include `tests/sync.test.ts`, `tests/incremental-sync.test.ts`, and `tests/reminder-today.test.ts`.
 
 An optional schedule belongs inside the encrypted task. Store the workspace wall-clock start (YYYY-MM-DDTHH:mm) and 1–1440 minutes of planned time. This keeps plans on the same grid across devices and clock changes. A repeated hour shares one row and a skipped hour remains available for planning. Split overnight work at local midnight for display. Schedules are independent of board placement, deadlines, reminder delivery and tracked elapsed time. Clear dates removes all three date fields.

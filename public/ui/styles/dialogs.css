@@ -110,6 +110,8 @@ dialog::backdrop {
 
 dialog.task-dialog {
   width: 500px;
+  max-height: calc(var(--dialog-height, 100dvh) - 28px);
+  inset-block: var(--dialog-top, 0px) var(--dialog-bottom, 0px);
   overscroll-behavior: contain;
 }
 
@@ -142,8 +144,17 @@ dialog.task-dialog[open] {
   font-weight: 400;
 }
 
-.task-dialog .tag-field p {
+.task-dialog .field p {
   margin: 0;
+}
+
+.task-dialog .field [aria-invalid='true'] {
+  border-color: var(--warning);
+  scroll-margin-bottom: 3rem;
+}
+
+#task-tag-input[aria-invalid='true'] {
+  scroll-margin-block: 3rem 0;
 }
 
 .task-dialog .task-schedule {
@@ -170,10 +181,6 @@ dialog.task-dialog[open] {
   scroll-margin-bottom: 4rem;
 }
 
-.task-dialog .schedule-fields input[aria-invalid='true'] {
-  border-color: var(--warning);
-}
-
 .task-dialog .schedule-fields input:disabled {
   background: var(--column);
   color: var(--muted);
@@ -188,6 +195,36 @@ dialog.task-dialog[open] {
   padding-top: 16px;
   border-top: 1px solid var(--line);
   margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  #task-dialog {
+    max-height: calc(var(--dialog-height, 100dvh) - env(safe-area-inset-top) - 12px);
+  }
+}
+
+#task-dialog[data-compact] {
+  max-height: calc(
+    var(--dialog-height, 100dvh) - max(0px, env(safe-area-inset-top) - var(--dialog-top, 0px))
+  );
+  padding-block: 0 max(6px, env(safe-area-inset-bottom) - var(--dialog-bottom, 0px));
+}
+
+#task-dialog[data-compact] .dialog-top {
+  padding-bottom: 0;
+}
+
+#task-dialog[data-compact] .dialog-actions {
+  padding-top: 6px;
+}
+
+#task-dialog[data-compact] textarea {
+  height: 76px;
+}
+
+#task-dialog[data-compact] textarea[aria-invalid='true'] {
+  height: 54px;
+  scroll-margin-bottom: 2rem;
 }
 
 #form-error {

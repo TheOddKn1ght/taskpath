@@ -1,5 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { isUnlocked, lock, offlineRequest } from '../../offline.js';
+import { useSyncExternalStore } from 'react';
+import { lock } from '../../offline.js';
 import type { Board } from '../../types.js';
 import { changeAccount } from '../auth';
 import { getInstallPrompt, subscribeInstall, installApp } from '../install';
@@ -13,6 +13,7 @@ export type WorkspaceModal =
   | 'nickname'
   | 'push'
   | 'import'
+  | 'export'
   | 'guide'
   | 'history'
   | 'auto-lock'
@@ -50,41 +51,6 @@ export function WorkspaceMenu({ options }: { options: WorkspaceOption[] }) {
   );
 }
 
-function useDownload(day?: string) {
-  const alive = useRef(true);
-  const urls = useRef(new Set<string>());
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      for (const url of urls.current) URL.revokeObjectURL(url);
-      urls.current.clear();
-    };
-  }, []);
-
-  return async (format: 'markdown' | 'json') => {
-    const markdown = format === 'markdown';
-    const result = markdown
-      ? await offlineRequest('/api/export?format=markdown')
-      : await offlineRequest('/api/export');
-    if (!alive.current || !isUnlocked()) return;
-    const url = URL.createObjectURL(
-      new Blob([typeof result === 'string' ? result : JSON.stringify(result, null, 2)], {
-        type: markdown ? 'text/markdown;charset=utf-8' : 'application/json',
-      }),
-    );
-    urls.current.add(url);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `taskpath-${day || 'export'}.${markdown ? 'md' : 'json'}`;
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-      urls.current.delete(url);
-    }, 1000);
-  };
-}
-
 export function useWorkspaceOptions({
   board,
   setModal,
@@ -102,7 +68,6 @@ export function useWorkspaceOptions({
   theme: () => void;
   run: Run;
 }): WorkspaceOption[] {
-  const download = useDownload(board?.day);
   const install = useSyncExternalStore(subscribeInstall, getInstallPrompt);
   const completed = board?.tasks.filter((t) => !t.archivedAt && t.status === 'done').length || 0;
   return [
@@ -136,15 +101,9 @@ export function useWorkspaceOptions({
     },
     {
       icon: 'download',
-      label: 'Export Markdown',
+      label: 'Export tasks…',
       disabled: !board,
-      fn: () => run(() => download('markdown')),
-    },
-    {
-      icon: 'download',
-      label: 'Export JSON',
-      disabled: !board,
-      fn: () => run(() => download('json')),
+      fn: () => setModal('export'),
     },
     ...(install
       ? [

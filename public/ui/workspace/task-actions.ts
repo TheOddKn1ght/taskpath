@@ -50,12 +50,15 @@ export function useTaskActions(board: Board | null, notify: Notify) {
   }
 
   async function moveTask(task: Task, status: Status, beforeId?: string | null) {
-    const { undoCompletion } = await move(task, status, beforeId);
+    const { undoCompletion, changeId } = await move(task, status, beforeId);
     if (undoCompletion) {
-      notify('Task completed.', async () => {
-        await mutate(`/api/tasks/${task.id}`, 'PATCH', undoCompletion);
-        const restored = getSnapshot().board?.tasks.find((t) => t.id === task.id);
-        if (restored) notify(`Back in ${columns[restored.status]}.`);
+      notify(`Completed · ${task.title}`, {
+        changes: [{ id: task.id, changeId }],
+        perform: async () => {
+          await mutate(`/api/tasks/${task.id}`, 'PATCH', undoCompletion);
+          const restored = getSnapshot().board?.tasks.find((t) => t.id === task.id);
+          return restored ? `Back in ${columns[restored.status]}.` : 'Completion undone.';
+        },
       });
     } else if (task.status === 'done' && status !== 'done') {
       notify(`Reopened in ${columns[status]}.`);
@@ -64,9 +67,12 @@ export function useTaskActions(board: Board | null, notify: Notify) {
 
   async function remove(task: Task) {
     const { changeId } = await mutate(`/api/tasks/${task.id}`, 'DELETE');
-    notify('Task deleted.', async () => {
-      await mutate(`/api/tasks/${task.id}/restore`, 'POST', { expectedChangeId: changeId });
-      notify('Task restored.');
+    notify(`Deleted · ${task.title}`, {
+      changes: [{ id: task.id, changeId }],
+      perform: async () => {
+        await mutate(`/api/tasks/${task.id}/restore`, 'POST', { expectedChangeId: changeId });
+        return 'Task restored.';
+      },
     });
   }
 
@@ -75,13 +81,16 @@ export function useTaskActions(board: Board | null, notify: Notify) {
       notify('No completed tasks to archive.');
       return;
     }
-    notify(undo.length === 1 ? 'Task archived.' : `${undo.length} tasks archived.`, async () => {
-      const result = await mutate('/api/tasks/archive-undo', 'POST', {
-        undo,
-      });
-      notify(
-        `${result.restored} task${result.restored === 1 ? '' : 's'} restored.${result.skipped ? ` Skipped ${result.skipped} because they changed since archiving.` : ''}`,
-      );
+    const title =
+      undo.length === 1 ? board?.tasks.find((t) => t.id === undo[0].id)?.title : undefined;
+    notify(title ? `Archived · ${title}` : `${undo.length} completed tasks archived.`, {
+      changes: undo,
+      perform: async () => {
+        const result = await mutate('/api/tasks/archive-undo', 'POST', {
+          undo,
+        });
+        return `${result.restored} task${result.restored === 1 ? '' : 's'} restored.${result.skipped ? ` Skipped ${result.skipped} because they changed since archiving.` : ''}`;
+      },
     });
   }
 
@@ -89,12 +98,17 @@ export function useTaskActions(board: Board | null, notify: Notify) {
     archiveNotice((await mutate(`/api/tasks/${task.id}/archive`, 'POST')).undo || []);
   }
 
+  async function restore(task: Task) {
+    const restored = await mutate(`/api/tasks/${task.id}/unarchive`, 'POST');
+    notify(`Restored to ${columns[restored.task.status]}.`);
+  }
+
   async function archiveCompleted() {
     archiveNotice((await mutate('/api/tasks/archive-completed', 'POST')).undo || []);
   }
 
   return {
-    actions: { move: moveTask, edit, duplicate, create, remove, archive, notify },
+    actions: { move: moveTask, edit, duplicate, create, remove, archive, restore, notify },
     editor,
     archived,
     closeEditor: () => setEditor(null),

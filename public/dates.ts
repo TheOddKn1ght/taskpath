@@ -1,3 +1,10 @@
+import type { Task } from './types.js';
+
+export function reminderStateLabel(task: Task) {
+  if (task.reminderDismissedAt) return ' (dismissed)';
+  return task.status === 'done' || task.archivedAt ? ' (paused)' : '';
+}
+
 export function localReminderValue(iso: string | null | undefined) {
   if (!iso) return '';
   const date = new Date(iso);
@@ -18,19 +25,24 @@ export function reminderFromInput(value: string) {
   return date.toISOString();
 }
 
-export function dueLabel(dueDate: string, today: string) {
+export function relativeDay(dueDate: string, today: string) {
   const delta = Math.round(
     (Date.parse(`${dueDate}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000,
   );
   if (delta === 0) return 'Today';
   if (delta === 1) return 'Tomorrow';
-  const date = new Date(`${dueDate}T12:00:00Z`).toLocaleDateString('en-US', {
+  return new Date(`${dueDate}T12:00:00Z`).toLocaleDateString('en-US', {
     timeZone: 'UTC',
     month: 'short',
     day: 'numeric',
     ...(dueDate.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}),
   });
-  return `${delta < 0 ? 'Overdue · ' : ''}${date}`;
+}
+
+export function dueLabel(dueDate: string, today: string, active = true) {
+  const day = relativeDay(dueDate, today);
+  if (active && dueDate < today) return 'Overdue · ' + day;
+  return 'Due ' + (day === 'Today' || day === 'Tomorrow' ? day.toLowerCase() : day);
 }
 
 export const dateLabel = (iso: string | null) =>

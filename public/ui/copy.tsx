@@ -90,7 +90,8 @@ export function GuideCopy({ timezone }: { timezone?: string }) {
           Collect ideas in <strong>Later</strong>. Move a few to <strong>This Week</strong>, then
           pick your priorities for <strong>Today</strong>. Check them off to send them to{' '}
           <strong>Done</strong>. If you checked one off by mistake, choose <strong>Undo</strong> to
-          put it back. Its timer stays paused.
+          put it back. Its timer stays paused. If you finished several tasks, you can undo them one
+          at a time, starting with the most recent.
         </p>
         <p>
           Drag a card or use its move button. On a phone, drag by the dotted handle. Choose{' '}
@@ -114,7 +115,8 @@ export function GuideCopy({ timezone }: { timezone?: string }) {
         </h3>
         <p>
           Schedule a time block on the calendar. Set a due date for a deadline. Neither changes the
-          task’s column. A reminder for today brings an open task into Today.
+          task’s column. A reminder for today brings an open task into Today. Choose
+          <strong> Agenda</strong> in Week or 3 days to read the full list for those dates.
         </p>
         <p>
           Reminders use your device’s time zone. Turn on <strong>Background reminders</strong> in
@@ -174,6 +176,21 @@ export function GuideCopy({ timezone }: { timezone?: string }) {
             <dt>Open a result</dt>
             <dd>
               <kbd>Enter</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Move between cards from a focused card</dt>
+            <dd>
+              <kbd>←</kbd>
+              <kbd>↑</kbd>
+              <kbd>↓</kbd>
+              <kbd>→</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>First or last card in a list</dt>
+            <dd>
+              <kbd>Home</kbd> or <kbd>End</kbd>
             </dd>
           </div>
           <div>

@@ -11,6 +11,7 @@ import {
   type Block,
   type CalendarEntry,
 } from '../calendar-model.js';
+import { reminderStateLabel } from '../dates.js';
 import { shiftDate } from '../picker-model.js';
 import { TaskEditConflict } from '../offline-model.js';
 import { getSnapshot, message, mutate } from './store';
@@ -342,7 +343,7 @@ export function WeekGrid({
                 {blocks.map((block) => {
                   const { task, start, end, lane, lanes, reminder } = block;
                   const time = reminder
-                    ? 'Reminder ' + clock(start)
+                    ? 'Reminder ' + clock(start) + reminderStateLabel(task)
                     : clock(start) + '–' + clock(end);
                   const progress = calendarProgress(task);
                   const title =

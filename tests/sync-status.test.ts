@@ -75,6 +75,14 @@ test('offline status retains pending task and file counts even after a successfu
   });
 });
 
+test('distinguish an interrupted sync from a disconnected device and retain local counts', () => {
+  const interrupted = { ...ready, online: false, taskPending: 1 };
+  expect(syncStatus(interrupted, true).connection).toBe(
+    'Sync interrupted · 1 change saved on this device',
+  );
+  expect(syncStatus(interrupted, false).connection).toBe('Offline · 1 change saved on this device');
+});
+
 test('failed uploads count once and manifest failures remain visible even without a queue', () => {
   const transfers = fileQueue({
     quota: null,

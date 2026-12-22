@@ -90,7 +90,7 @@ export function Board({
           </>
         ) : (
           <>
-            {route.focus !== 'today' && <ColumnLinks />}
+            {route.focus !== 'today' && <ColumnLinks groups={groups} />}
             {boardOrder
               .filter((status) => route.focus !== 'today' || status === 'today')
               .map((status) => {
@@ -181,14 +181,18 @@ const columnHints = {
   done: 'Completed tasks appear here.',
 };
 
-function ColumnLinks() {
-  const [current, setCurrent] = useState<Status>('today');
+function ColumnLinks({ groups }: { groups: Record<Status, Task[]> }) {
+  const [current, setCurrent] = useState<Status | null>(null);
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const nav = bar.current!;
     const columns = [...nav.parentElement!.querySelectorAll<HTMLElement>('.column')];
     const update = () => {
       if (!nav.offsetHeight) return;
+      if (!matchMedia('(max-width: 760px)').matches) {
+        setCurrent(null);
+        return;
+      }
       const bottom =
         window.scrollY > 0 &&
         document.documentElement.scrollHeight <= window.scrollY + innerHeight + 1;
@@ -215,16 +219,21 @@ function ColumnLinks() {
         <button
           key={status}
           type="button"
+          aria-label={columns[status]}
+          aria-description={`${groups[status].length} ${groups[status].length === 1 ? 'task' : 'tasks'}`}
           aria-current={status === current ? 'location' : undefined}
           onClick={() => {
             const column = document.getElementById('column-' + status)?.closest('section');
-            setCurrent(status);
+            if (matchMedia('(max-width: 760px)').matches) setCurrent(status);
             column?.focus({ preventScroll: true });
             column?.scrollIntoView({ block: 'start' });
           }}
         >
           <Icon name={columnIcons[status]} />
           {columns[status]}
+          <span aria-hidden="true">
+            {groups[status].length > 99 ? '99+' : groups[status].length}
+          </span>
         </button>
       ))}
     </nav>

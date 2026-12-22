@@ -1,5 +1,5 @@
 import type { Board, Task, Status } from '../../types.js';
-import { dateLabel, dueLabel } from '../../dates.js';
+import { dateLabel, dueLabel, relativeDay } from '../../dates.js';
 import { formatTrackedTime, trackedTime } from '../../time-tracking.js';
 import { Icon } from '../icons';
 import { Select } from '../pickers';
@@ -8,6 +8,22 @@ import { TaskMenu } from '../task-menu';
 import { focusTimer, useTrackingClock } from '../time-tracking';
 import type { TaskActions } from './actions';
 import type { BoardDrag } from './drag';
+
+function cardDestination(card: HTMLElement, key: string, index: number) {
+  const list = card.parentElement!;
+  if (key === 'Home') return list.firstElementChild;
+  if (key === 'End') return list.lastElementChild;
+  if (key === 'ArrowUp') return card.previousElementSibling;
+  if (key === 'ArrowDown') return card.nextElementSibling;
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
+  const column = card.closest('.column');
+  let next = column;
+  while (next) {
+    next = key === 'ArrowRight' ? next.nextElementSibling : next.previousElementSibling;
+    const peers = next?.querySelectorAll('.task-card');
+    if (peers?.length) return peers[Math.min(index, peers.length - 1)];
+  }
+}
 
 function CardTimer({ task }: { task: Task }) {
   const running = !!task.timeTracking?.startedAt;
@@ -87,6 +103,15 @@ export function TaskCard({
       aria-label={`${t.title}. ${archived ? 'Archived' : columns[t.status]}.`}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
+        if (!e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && !dragging) {
+          const target = cardDestination(e.currentTarget, e.key, index);
+          if (target instanceof HTMLElement) {
+            e.preventDefault();
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'nearest' });
+            return;
+          }
+        }
         if (e.key === 'Enter') {
           e.preventDefault();
           actions.edit(t);
@@ -164,10 +189,8 @@ export function TaskCard({
               >
                 <Icon name="clock" />
                 <span className="sr-only">Scheduled </span>
-                {dueLabel(t.schedule.start.slice(0, 10), board.day).replace(
-                  'Overdue · ',
-                  '',
-                )} · {t.schedule.start.slice(11)}
+                {relativeDay(t.schedule.start.slice(0, 10), board.day)} ·{' '}
+                {t.schedule.start.slice(11)}
               </time>
             )}
             {t.dueDate && (
@@ -176,18 +199,14 @@ export function TaskCard({
                   'task-date' +
                   (t.dueDate < board.day && t.status !== 'done'
                     ? ' overdue'
-                    : t.dueDate === board.day
+                    : t.dueDate === board.day && t.status !== 'done'
                       ? ' due-today'
                       : '')
                 }
               >
                 <Icon name="calendar" />
                 <time dateTime={t.dueDate}>
-                  <span className="sr-only">Due </span>
-                  {dueLabel(t.dueDate, board.day).replace(
-                    t.status === 'done' ? 'Overdue · ' : '\0',
-                    '',
-                  )}
+                  {dueLabel(t.dueDate, board.day, t.status !== 'done')}
                 </time>
               </span>
             )}

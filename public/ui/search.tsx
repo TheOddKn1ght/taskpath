@@ -1,14 +1,17 @@
 import { availableTags } from '../tags.js';
 import {
   Fragment,
+  memo,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { dueLabel } from '../dates.js';
+import { flushSync } from 'react-dom';
+import { dateLabel, dueLabel, relativeDay, reminderStateLabel } from '../dates.js';
 import type { Board, Task } from '../types.js';
 import {
   createSearchIndex,
@@ -22,6 +25,8 @@ import { Dialog } from './dialog';
 import { Select } from './pickers';
 import { Icon } from './icons';
 import { columns } from './store';
+
+const pageSize = 50;
 
 function Highlight({ text, ranges }: { text: string; ranges: MatchRange[] }) {
   let end = 0;
@@ -42,6 +47,52 @@ function Highlight({ text, ranges }: { text: string; ranges: MatchRange[] }) {
     </>
   );
 }
+const ResultDetails = memo(function ResultDetails({
+  task,
+  board,
+  approximate,
+}: {
+  task: Task;
+  board: Board;
+  approximate: boolean;
+}) {
+  const inactive = task.status === 'done' || !!task.archivedAt;
+  const overdue = task.dueDate && task.dueDate < board.day && !inactive;
+  return (
+    <span className="task-search-meta">
+      <span>
+        {columns[task.status]} · {task.category === 'work' ? 'Work' : 'Personal'}
+      </span>
+      {task.archivedAt && <span className="search-archive-badge">Archived</span>}
+      {approximate && <span>Similar match</span>}
+      {task.dueDate && (
+        <time dateTime={task.dueDate} className={overdue ? 'overdue' : undefined}>
+          <Icon name="calendar" />
+          {dueLabel(task.dueDate, board.day, !inactive)}
+        </time>
+      )}
+      {task.schedule && (
+        <time dateTime={task.schedule.start} title={`Scheduled in ${board.timezone}`}>
+          <Icon name="clock" />
+          <span className="sr-only">Scheduled </span>
+          {relativeDay(task.schedule.start.slice(0, 10), board.day)} ·{' '}
+          {task.schedule.start.slice(11)}
+        </time>
+      )}
+      {task.reminderAt && (
+        <time dateTime={task.reminderAt} title="Reminder in device time">
+          <Icon name={task.reminderDismissedAt || inactive ? 'bell-off' : 'bell'} />
+          <span>
+            <span className="sr-only">Reminder </span>
+            {dateLabel(task.reminderAt)}
+            {reminderStateLabel(task)}
+          </span>
+        </time>
+      )}
+    </span>
+  );
+});
+
 export function TaskSearch({
   board,
   initialState,
@@ -64,16 +115,17 @@ export function TaskSearch({
   const [state, change] = useState(initialState);
   useEffect(() => {
     change(initialState);
-    setLimit(50);
+    setLimit(pageSize);
     setSelected(null);
     scroll.current = 0;
   }, [initialState]);
   const [indexCache] = useState(createSearchIndex);
-  const [limit, setLimit] = useState(50),
+  const [limit, setLimit] = useState(pageSize),
     [selected, setSelected] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null),
+    filters = useRef<HTMLButtonElement>(null),
     scroll = useRef(0);
   const rememberScroll = () => {
     if (list.current) scroll.current = list.current.scrollTop;
@@ -93,12 +145,53 @@ export function TaskSearch({
   const visible = results.slice(0, limit);
   const active = visible.findIndex((r) => r.task.id === selected);
   const index = active >= 0 ? active : 0;
-  const patch = (s: Partial<SearchState>) => {
+  const resetScroll = () => {
     scroll.current = 0;
     if (list.current) list.current.scrollTop = 0;
-    setLimit(50);
+  };
+  const patch = (s: Partial<SearchState>) => {
+    if (!filtersOpen || s.query !== undefined) resetScroll();
+    setLimit(pageSize);
     setSelected(null);
     change({ ...state, ...s });
+  };
+  const clearFilters = (keepQuery: boolean) => {
+    patch({ ...emptySearch(), query: keepQuery ? state.query : '' });
+    if (keepQuery) setFiltersOpen(false);
+    input.current?.focus();
+  };
+  const selectResult = (next: number, focus: boolean) => {
+    const id = results[next].task.id;
+    if (next >= limit) flushSync(() => setLimit(limit + pageSize));
+    setSelected(id);
+    const option = document.getElementById('search-result-' + id);
+    if (focus) option?.focus({ preventScroll: true });
+    option?.scrollIntoView({ block: 'nearest' });
+  };
+  const navigate = (e: KeyboardEvent) => {
+    if (
+      e.nativeEvent.isComposing ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.shiftKey ||
+      !visible.length
+    )
+      return;
+    const inQuery = e.currentTarget === input.current;
+    if (e.key === 'Enter' && inQuery) {
+      e.preventDefault();
+      open(visible[index].task);
+      return;
+    }
+    let next;
+    if (e.key === 'ArrowDown') next = (active + 1) % results.length;
+    else if (e.key === 'ArrowUp') next = index === 0 ? visible.length - 1 : index - 1;
+    else if (!inQuery && e.key === 'Home') next = 0;
+    else if (!inQuery && e.key === 'End') next = visible.length - 1;
+    else return;
+    e.preventDefault();
+    selectResult(next, !inQuery);
   };
   useLayoutEffect(() => {
     if (!suspended && list.current) list.current.scrollTop = scroll.current;
@@ -141,6 +234,7 @@ export function TaskSearch({
   return (
     <Dialog
       id="task-search-dialog"
+      fitViewport
       title={review ? 'Review tasks' : 'Search tasks'}
       focusInput={!review}
       className="task-search-dialog"
@@ -155,7 +249,7 @@ export function TaskSearch({
             type="text"
             inputMode="search"
             enterKeyHint="search"
-            placeholder="Search titles, notes, and tags"
+            placeholder="Title, notes, or tag"
             aria-label="Search all tasks"
             autoFocus={!review}
             autoComplete="off"
@@ -164,29 +258,10 @@ export function TaskSearch({
             aria-autocomplete="list"
             aria-expanded={true}
             aria-controls="task-search-results"
-            aria-activedescendant={
-              visible[index] ? 'search-result-' + visible[index].task.id : undefined
-            }
+            aria-activedescendant={active >= 0 ? 'search-result-' + selected : undefined}
             value={state.query}
             onChange={(e) => patch({ query: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
-                return;
-              if (['ArrowDown', 'ArrowUp'].includes(e.key) && visible.length) {
-                e.preventDefault();
-                const next =
-                  selected === null && e.key === 'ArrowDown'
-                    ? 0
-                    : (index + (e.key === 'ArrowDown' ? 1 : -1) + visible.length) % visible.length;
-                setSelected(visible[next].task.id);
-                document
-                  .getElementById('search-result-' + visible[next].task.id)
-                  ?.scrollIntoView({ block: 'nearest' });
-              } else if (e.key === 'Enter' && visible[index]) {
-                e.preventDefault();
-                open(visible[index].task);
-              }
-            }}
+            onKeyDown={navigate}
           />
           {state.query && (
             <button
@@ -206,19 +281,27 @@ export function TaskSearch({
             {results.length} {results.length === 1 ? 'result' : 'results'}
           </span>
           <button
+            ref={filters}
             className="secondary-button"
             aria-expanded={filtersOpen}
-            aria-controls="task-search-filters"
-            onClick={() => setFiltersOpen(!filtersOpen)}
+            aria-controls={filtersOpen ? 'task-search-filters' : undefined}
+            onClick={() => {
+              resetScroll();
+              setFiltersOpen(!filtersOpen);
+            }}
           >
             Filters{chips.length ? ` (${chips.length})` : ''}
+            <Icon name="chevron-down" />
           </button>
           {(chips.length > 0 || state.query) && (
-            <button className="subtle-button" onClick={() => patch(emptySearch())}>
+            <button className="subtle-button" onClick={() => clearFilters(false)}>
               Clear all
             </button>
           )}
         </div>
+      </div>
+      {notice}
+      <div className="task-search-scroll" ref={list}>
         {filtersOpen && (
           <div id="task-search-filters" className="task-search-filters">
             {(['scope', 'status', 'category', 'due', 'reminder'] as const).map((key) => (
@@ -276,7 +359,10 @@ export function TaskSearch({
                 key={chip.key}
                 className="tag-chip"
                 aria-label={'Remove filter ' + chip.text}
-                onClick={chip.clear}
+                onClick={() => {
+                  chip.clear();
+                  filters.current?.focus();
+                }}
               >
                 {chip.text}
                 <Icon name="x" />
@@ -291,13 +377,15 @@ export function TaskSearch({
         )}
         {!review && (
           <p className="task-search-hint">
-            Search any words, or use &quot;quotes&quot; for a phrase. Minor typos are matched too.
+            Use quotes for an exact phrase. Minor typos still match.
           </p>
         )}
-      </div>
-      {notice}
-      <div className="task-search-scroll" ref={list}>
-        <div id="task-search-results" role="listbox" aria-label="Matching tasks">
+        <div
+          id="task-search-results"
+          role="listbox"
+          aria-label="Matching tasks"
+          onKeyDown={navigate}
+        >
           {visible.map((result, i) => {
             const t = result.task,
               snippet = noteSnippet(t.notes, result.notes);
@@ -307,7 +395,10 @@ export function TaskSearch({
                 id={'search-result-' + t.id}
                 className="task-search-result"
                 role="option"
-                aria-selected={i === index}
+                aria-selected={i === active}
+                aria-posinset={i + 1}
+                aria-setsize={results.length}
+                tabIndex={i === index ? 0 : -1}
                 onFocus={() => setSelected(t.id)}
                 onClick={() => open(t)}
               >
@@ -321,26 +412,7 @@ export function TaskSearch({
                     {snippet.after ? '…' : ''}
                   </span>
                 )}
-                <span className="task-search-meta">
-                  {columns[t.status]} · {t.category === 'work' ? 'Work' : 'Personal'}
-                  {t.archivedAt && <span className="search-archive-badge">Archived</span>}
-                  {result.approximate && ' · Similar match'}
-                  {t.dueDate && (
-                    <time
-                      dateTime={t.dueDate}
-                      className={
-                        t.dueDate < board.day && t.status !== 'done' && !t.archivedAt
-                          ? 'overdue'
-                          : undefined
-                      }
-                    >
-                      {' · '}
-                      {t.status !== 'done' && !t.archivedAt && t.dueDate < board.day
-                        ? dueLabel(t.dueDate, board.day)
-                        : 'Due ' + dueLabel(t.dueDate, board.day).replace('Overdue · ', '')}
-                    </time>
-                  )}
-                </span>
+                <ResultDetails task={t} board={board} approximate={result.approximate} />
                 {!!t.tags.length && (
                   <span className="task-search-result-tags">
                     {t.tags.map((tag, j) => (
@@ -355,14 +427,31 @@ export function TaskSearch({
           })}
         </div>
         {!results.length && (
-          <p className="task-search-empty">
-            {board.tasks.some((t) => !t.deletedAt)
-              ? 'No matching tasks. Try fewer words or clear some filters.'
-              : 'No tasks yet. Create a task to find it here.'}
-          </p>
+          <div className="task-search-empty">
+            {board.tasks.some((t) => !t.deletedAt) ? (
+              <>
+                <strong>No matching tasks</strong>
+                {chips.length ? (
+                  <button className="secondary-button" onClick={() => clearFilters(true)}>
+                    {state.query ? 'Search without filters' : 'Clear filters'}
+                  </button>
+                ) : (
+                  <p>Try fewer words or check the spelling.</p>
+                )}
+              </>
+            ) : (
+              <>
+                <strong>No tasks yet</strong>
+                <p>Create a task to find it here.</p>
+              </>
+            )}
+          </div>
         )}
         {results.length > limit && (
-          <button className="secondary-button search-more" onClick={() => setLimit(limit + 50)}>
+          <button
+            className="secondary-button search-more"
+            onClick={() => selectResult(limit, true)}
+          >
             Show more
           </button>
         )}
