@@ -1,3 +1,5 @@
+import { Icon } from './icons';
+
 export function PrivacyCopy() {
   return (
     <div className="privacy-copy">
@@ -28,8 +30,9 @@ export function PrivacyCopy() {
       <p>
         Taskpath keeps encrypted tasks, previous task versions, files and pending changes in browser
         storage for offline use, and caches app assets. Appearance and automatic locking preferences
-        are stored locally. With <strong>Remember this device</strong> enabled, a decryption key is
-        also saved in this browser profile; anyone using it may be able to open your workspace.
+        are stored locally. Searches and tag filters clear on lock or reload. With{' '}
+        <strong>Remember this device</strong> enabled, a decryption key is also saved in this
+        browser profile; anyone using it may be able to open your workspace.
       </p>
       <p>
         <strong>Lock</strong> removes decrypted content and remembered keys from this browser's
@@ -74,31 +77,124 @@ export function PrivacyCopy() {
     </div>
   );
 }
-export function GuideCopy() {
+
+export function GuideCopy({ timezone }: { timezone?: string }) {
   return (
     <div className="guide-copy">
-      <p>
-        Collect tasks in <strong>Later</strong>. Each week, drag a few into{' '}
-        <strong>This Week</strong>. Each morning, move your priorities into <strong>Today</strong>.
-      </p>
-      <p>
-        Check off a task to send it to <strong>Done</strong>. Drag within a column to reorder, or
-        use the task’s move control.
-      </p>
-      <p>
-        At midnight, unfinished Today tasks return to This Week. On Monday, unfinished weekly tasks
-        return to Later. Done stays done.
-      </p>
-      <p>
-        Search titles, notes, and tags across active and archived tasks. Use filters or quoted
-        phrases to narrow results. Searches stay in memory until you lock or reload.
-      </p>
-      <p>
-        Press <kbd>N</kbd> for a new task or <kbd>/</kbd> to search when you’re not typing. Use the
-        arrow keys to select a result and <kbd>Enter</kbd> to open it. In the editor, press{' '}
-        <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> to save. Press <kbd>Escape</kbd> to
-        close a dialog or menu.
-      </p>
+      <section>
+        <h3>
+          <Icon name="board" />
+          Plan your week
+        </h3>
+        <p>
+          Collect ideas in <strong>Later</strong>. Move a few to <strong>This Week</strong>, then
+          pick your priorities for <strong>Today</strong>. Check them off to send them to{' '}
+          <strong>Done</strong>.
+        </p>
+        <p>
+          Drag a card or use its move button. On a phone, drag by the dotted handle. Choose{' '}
+          <strong>Focus Today</strong> to hide the other columns.
+        </p>
+        <p>
+          At midnight unfinished Today tasks return to This Week. On Monday unfinished plans return
+          to Later. Done stays done.
+        </p>
+        {timezone && (
+          <p id="guide-timezone">
+            <Icon name="clock" />
+            Planning time zone · {timezone}
+          </p>
+        )}
+      </section>
+      <section>
+        <h3>
+          <Icon name="calendar" />
+          Dates and reminders
+        </h3>
+        <p>
+          Schedule a time block on the calendar. Set a due date for a deadline. Neither changes the
+          task’s column. A reminder for today brings an open task into Today.
+        </p>
+        <p>
+          Reminders use your device’s time zone. Turn on <strong>Background reminders</strong> in
+          workspace options for alerts while Taskpath is closed.
+        </p>
+      </section>
+      <section>
+        <h3>
+          <Icon name="lock" />
+          Working offline
+        </h3>
+        <p>
+          After the first sync you can edit offline. Wait for <strong>All changes synced</strong>{' '}
+          before clearing browser data. Keep original files until they finish uploading.
+        </p>
+        <p>
+          Locking clears unsaved drafts. Saved edits stay encrypted on this device. Keep your user
+          ID and password safe. There’s no password reset.
+        </p>
+      </section>
+      <section>
+        <h3>
+          <Icon name="search" />
+          Search and shortcuts
+        </h3>
+        <p>
+          Search titles, notes and tags, including archived tasks. Use quotes for an exact phrase.
+          Use N and / when you’re not typing.
+        </p>
+        <dl className="guide-shortcuts">
+          <div>
+            <dt>New task</dt>
+            <dd>
+              <kbd>N</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Search</dt>
+            <dd>
+              <kbd>/</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>How it works</dt>
+            <dd>
+              <kbd>?</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Select a result</dt>
+            <dd>
+              <kbd>↑</kbd>
+              <kbd>↓</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Open a result</dt>
+            <dd>
+              <kbd>Enter</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Task menu on a focused card</dt>
+            <dd>
+              <kbd>Shift</kbd> + <kbd>F10</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Save in the task editor</dt>
+            <dd>
+              <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Close a dialog or menu</dt>
+            <dd>
+              <kbd>Esc</kbd>
+            </dd>
+          </div>
+        </dl>
+      </section>
     </div>
   );
 }

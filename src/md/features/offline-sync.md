@@ -4,6 +4,8 @@ The board must accept edits without a working connection. A rendered board combi
 
 The server accepts encrypted changes scoped to the account's vault. A workspace mismatch must stop synchronization and retain local changes rather than uploading them into a different workspace. Acknowledgements identify changes; do not discard a newer local edit when an older edit is acknowledged.
 
+Release the task sync lock before transferring files. A slow attachment must not delay sending task edits in this tab or another tab. Background workers still wait for both queues before finishing the sync event.
+
 Downloads are paged. Server cursors are signed and bound to the account and vault. They can expire, including after a server restart; recovery restarts the encrypted download rather than treating an invalid cursor as proof that local edits are disposable.
 
 Calendar behavior uses the workspace timezone and server-time offset. A new day moves unfinished Today tasks back to Week; a new week moves old planned tasks to Later. An active reminder due today brings its task into Today. Keep these rules in the shared pure model so the page and worker agree.
@@ -29,3 +31,5 @@ Key sources: `public/offline.ts`, `public/offline-model.ts`, `public/persistence
 An optional schedule belongs inside the encrypted task. Store the workspace wall-clock start (YYYY-MM-DDTHH:mm) and 1–1440 minutes of planned time. This keeps plans on the same grid across devices and clock changes. A repeated hour shares one row and a skipped hour remains available for planning. Split overnight work at local midnight for display. Schedules are independent of board placement, deadlines, reminder delivery and tracked elapsed time. Clear dates removes all three date fields.
 
 The disposable QA launcher must exercise the same live updates as the regular workspace. Preserve Bun's original upgrade request while translating the isolated QA cookie. A silent fallback to polling can hide connection problems during manual checks.
+
+Quick entry keeps an unfinished title per column when switching views or entering Today focus. Keep drafts only in the unlocked page, warn before leaving with unsaved text, and clear them on cancellation, successful save or lock. Returning to a view must not summon the keyboard or jump to an unfinished field. Quick entry still uses the filters visible at submission.

@@ -88,6 +88,7 @@
 .password-label {
   justify-content: space-between;
   flex-wrap: wrap;
+  min-height: 20px;
   row-gap: 4px;
 }
 
@@ -123,6 +124,25 @@
 
 .password-hint {
   font-weight: 400;
+}
+
+.password-hint[data-check='valid'] {
+  color: var(--accent);
+}
+
+.password-hint svg {
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+}
+
+.password-hint[data-check='invalid'] {
+  color: var(--warning);
+}
+
+.password-result {
+  margin-block: 16px;
+  line-height: 1.5;
 }
 
 .field.user-id {

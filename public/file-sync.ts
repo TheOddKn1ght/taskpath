@@ -12,8 +12,12 @@ export function filesChanged() {
 if (typeof window !== 'undefined' && channel)
   channel.onmessage = () => window.dispatchEvent(new Event('taskpath-files'));
 let syncing: Promise<void> | null = null;
-export function syncFiles(): Promise<void> {
-  if (syncing) return syncing;
+let checkAgain = false;
+export function syncFiles({ afterCurrent = false } = {}): Promise<void> {
+  if (syncing) {
+    checkAgain ||= afterCurrent;
+    return syncing;
+  }
   const run = async () => {
     if (typeof window === 'undefined') await loadAccount();
     const userId = selectedAccount();
@@ -166,6 +170,10 @@ export function syncFiles(): Promise<void> {
     })
     .finally(() => {
       syncing = null;
+      if (checkAgain) {
+        checkAgain = false;
+        return syncFiles();
+      }
     });
   return syncing;
 }

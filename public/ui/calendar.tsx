@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { Board, Route, Task } from '../types.js';
 import { monthDays, shiftDate, shiftMonth } from '../picker-model.js';
 import {
@@ -14,6 +15,7 @@ import {
   type CalendarEntry,
 } from '../calendar-model.js';
 import { Icon } from './icons';
+import { Dialog } from './dialog';
 import { WeekGrid } from './week-grid';
 import { columns } from './store';
 const modes = { month: 'Month', week: 'Week', three: '3 days' };
@@ -100,7 +102,10 @@ export function CalendarView({
     }
   });
   const [anchor, setAnchor] = useState(today),
-    [selected, setSelected] = useState(today);
+    [selected, setSelected] = useState(today),
+    [todayRequest, setTodayRequest] = useState(0),
+    [dueDay, setDueDay] = useState<string | null>(null);
+  const agenda = useRef<HTMLElement>(null);
   const days = useMemo(
     () => (mode === 'three' ? threeDays(anchor) : weekDays(anchor)),
     [mode, anchor],
@@ -152,6 +157,7 @@ export function CalendarView({
     </button>
   );
   const selectedEntries = entries(selected);
+  const deadlines = dueDay ? entries(dueDay).filter((entry) => entry.due) : [];
   return (
     <section
       id="calendar-view"
@@ -186,6 +192,7 @@ export function CalendarView({
               onClick={() => {
                 setAnchor(today);
                 setSelected(today);
+                setTodayRequest((n) => n + 1);
               }}
             >
               Today
@@ -251,16 +258,32 @@ export function CalendarView({
                       />
                     ))}
                     {list.length > 3 && (
-                      <span className="month-more" aria-hidden="true">
+                      <button
+                        type="button"
+                        className="calendar-more month-more"
+                        aria-label={`+${list.length - 3} more on ${fullDate(day)}. Show all ${list.length} tasks`}
+                        aria-controls="calendar-agenda"
+                        onClick={() => {
+                          flushSync(() => setSelected(day));
+                          agenda.current?.focus({ preventScroll: true });
+                          agenda.current?.scrollIntoView({ block: 'start' });
+                        }}
+                      >
                         +{list.length - 3} more
-                      </span>
+                      </button>
                     )}
                   </div>
                 </div>
               );
             })}
           </div>
-          <section className="calendar-agenda" aria-labelledby="calendar-agenda-title">
+          <section
+            ref={agenda}
+            id="calendar-agenda"
+            className="calendar-agenda"
+            aria-labelledby="calendar-agenda-title"
+            tabIndex={-1}
+          >
             <header className="calendar-day-header">
               <h3 id="calendar-agenda-title">
                 {selected === today
@@ -290,11 +313,13 @@ export function CalendarView({
       ) : (
         <WeekGrid
           board={board}
+          todayRequest={todayRequest}
           days={days}
           byDay={byDay}
           create={create}
           edit={edit}
           step={step}
+          showDue={setDueDay}
           dueChip={(entry) => (
             <CalendarTask
               key={entry.task.id}
@@ -306,6 +331,33 @@ export function CalendarView({
             />
           )}
         />
+      )}
+      {dueDay && (
+        <Dialog
+          id="calendar-deadlines"
+          title={`Due on ${fullDate(dueDay)}`}
+          onClose={() => setDueDay(null)}
+        >
+          <div className="calendar-list">
+            {deadlines.length ? (
+              deadlines.map((entry) => (
+                <CalendarTask
+                  key={entry.task.id}
+                  entry={entry}
+                  day={dueDay}
+                  today={today}
+                  timezone={board.timezone}
+                  edit={(task) => {
+                    setDueDay(null);
+                    edit(task);
+                  }}
+                />
+              ))
+            ) : (
+              <p className="calendar-empty">No tasks due on this day.</p>
+            )}
+          </div>
+        </Dialog>
       )}
       <p className="calendar-note">
         {board.timezone} ·{' '}

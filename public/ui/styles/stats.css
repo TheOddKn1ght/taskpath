@@ -1,7 +1,22 @@
 /* Statistics: stat tiles, thin single-hue columns and meters in theme colors. */
+.timer-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+.timer-tools .field {
+  margin: 0;
+  min-width: 0;
+}
+.timer-tools :is(input, select) {
+  height: 44px;
+  text-overflow: ellipsis;
+}
 .time-search {
-  max-width: 460px;
-  margin-bottom: 20px;
+  flex: 1 1 210px;
+  max-width: 360px;
 }
 
 .time-add-form {
@@ -9,17 +24,33 @@
   flex-wrap: wrap;
   align-items: end;
   gap: 12px;
-  margin-bottom: 20px;
+  flex: 2 1 380px;
+  max-width: 600px;
+  min-width: 0;
 }
 
 .time-add-form .field {
-  flex: 1 1 190px;
+  flex: 1 1 150px;
   min-width: 0;
   max-width: 460px;
 }
 
 .time-add-form button {
   min-height: 44px;
+}
+.timer-group {
+  margin-top: 24px;
+}
+.timer-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.timer-group .stats-caption {
+  margin-top: 6px;
 }
 
 .time-task-list {
@@ -36,12 +67,40 @@
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 
 .time-task.is-running {
-  border-color: var(--accent);
+  border-color: var(--focus);
+  background: var(--today);
+}
+.time-task.is-running .time-task-total,
+.time-task.is-running .time-task-copy p {
+  color: var(--accent);
+  font-weight: 600;
+}
+.time-task:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.time-task-actions svg {
+  width: 15px;
+  height: 15px;
+}
+#timers-past ~ .time-task-list {
+  gap: 0;
+}
+#timers-past ~ .time-task-list .time-task {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding-inline: 0;
+  background: transparent;
+}
+#timers-past ~ .time-task-list .time-task-total {
+  font-size: 14px;
+  color: var(--muted);
 }
 
 .time-task-copy {
@@ -50,10 +109,11 @@
   overflow-wrap: anywhere;
 }
 
-.time-task-copy h3 {
+.time-task-copy h4 {
   margin: 0;
   font-size: 14px;
   font-weight: 550;
+  line-height: 1.4;
 }
 
 .time-task-copy p {
@@ -72,6 +132,11 @@
   min-width: 80px;
   min-height: 44px;
 }
+@media (min-width: 761px) {
+  .time-task-actions button:first-child {
+    min-width: 102px;
+  }
+}
 
 .time-task-actions {
   display: flex;
@@ -81,11 +146,39 @@
 }
 
 @media (max-width: 760px) {
-  .time-task-copy {
+  .timer-tools > * {
+    max-width: none;
+  }
+  .time-task:has(.time-task-actions) .time-task-copy {
     flex-basis: 100%;
+  }
+  .time-task-copy {
+    flex-basis: 130px;
   }
   .time-task {
     gap: 12px;
+    padding: 14px;
+  }
+  .time-task-actions button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 440px) {
+  .time-task-actions svg {
+    display: none;
+  }
+  .time-task-actions {
+    flex-grow: 1;
+    justify-content: end;
+  }
+}
+@media (max-width: 360px) {
+  .time-task-actions,
+  .time-add-form button {
+    width: 100%;
+  }
+  .time-task-actions button {
+    flex: 1;
   }
 }
 
@@ -121,6 +214,12 @@
 .stats-group {
   margin-top: 28px;
 }
+.stats-view {
+  container-type: inline-size;
+}
+.stats-view .view-heading p {
+  overflow-wrap: anywhere;
+}
 
 .stats-group:first-of-type {
   margin-top: 0;
@@ -134,8 +233,29 @@
 
 .stat-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+@container (min-width: 540px) {
+  .stat-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (min-width: 420px) {
+  #stats-lead + .stat-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (width < 420px) {
+  #stats-lead + .stat-tiles > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+@container (min-width: 1090px) {
+  #stats-now + .stat-tiles {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
 }
 
 .stat-tile {
@@ -147,6 +267,27 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
+}
+button.stat-tile {
+  position: relative;
+  text-align: left;
+  justify-content: space-between;
+  align-items: start;
+}
+button.stat-tile:hover {
+  border-color: var(--card-hover);
+  background: var(--hover);
+}
+button.stat-tile > svg {
+  position: absolute;
+  right: 12px;
+  bottom: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+button.stat-tile.is-warning .stat-value {
+  color: var(--warning);
 }
 
 .stat-label {
@@ -410,9 +551,6 @@
 }
 
 @media (max-width: 760px) {
-  .stat-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .stat-tile,
   .stat-chart,
   .stat-breakdown {

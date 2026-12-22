@@ -33,6 +33,5 @@ export function routeHash(route: Route) {
   const p = new URLSearchParams();
   if (route.view === 'board' && route.focus === 'today') p.set('focus', 'today');
   if (route.category !== 'all') p.set('category', route.category);
-  if (route.tag) p.set('tag', route.tag);
   return p.size ? `#${route.view}?${p}` : route.view === 'board' ? '' : `#${route.view}`;
 }

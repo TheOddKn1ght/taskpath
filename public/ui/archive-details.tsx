@@ -2,13 +2,16 @@ import type { Task } from '../types.js';
 import { Dialog } from './dialog';
 import { columns } from './store';
 import { dateLabel } from './board';
+import { formatTrackedTime } from '../time-tracking.js';
 export function ArchiveDetails({
   task,
+  timezone,
   close,
   remove,
   restore,
 }: {
   task: Task;
+  timezone: string;
   close: () => void;
   remove: () => void;
   restore: () => void;
@@ -20,12 +23,22 @@ export function ArchiveDetails({
         <p className="text-muted text-[12px] leading-[1.6]">
           {columns[task.status]} · {task.category} · Archived {dateLabel(task.archivedAt)}
         </p>
-        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{task.notes}</p>
-        <p>Tags: {task.tags.join(', ')}</p>
-        {task.dueDate && <p>Due: {task.dueDate}</p>}
+        {task.notes && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{task.notes}</p>}
+        {!!task.tags.length && <p>{task.tags.map((tag) => '#' + tag).join(' · ')}</p>}
+        {task.schedule && (
+          <p>
+            Scheduled for{' '}
+            <time dateTime={task.schedule.start}>{task.schedule.start.replace('T', ' ')}</time> (
+            {timezone}) · {task.schedule.duration} min
+          </p>
+        )}
+        {task.dueDate && <p>Due {task.dueDate}</p>}
+        {task.timeTracking && (
+          <p>Tracked time · {formatTrackedTime(task.timeTracking.elapsedMs)}</p>
+        )}
         {task.reminderAt && (
           <p>
-            Reminder: {dateLabel(task.reminderAt)} (
+            Reminder · {dateLabel(task.reminderAt)} (
             {task.reminderDismissedAt ? 'dismissed' : 'paused while archived'})
           </p>
         )}

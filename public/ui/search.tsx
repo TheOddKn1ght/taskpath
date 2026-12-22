@@ -1,5 +1,14 @@
 import { availableTags } from '../tags.js';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { dueLabel } from '../dates.js';
 import type { Board, Task } from '../types.js';
 import {
   createSearchIndex,
@@ -40,6 +49,8 @@ export function TaskSearch({
   openTask,
   suspended,
   syncComplete,
+  notice,
+  review = false,
 }: {
   board: Board;
   initialState: SearchState;
@@ -47,6 +58,8 @@ export function TaskSearch({
   openTask: (t: Task) => void;
   suspended: boolean;
   syncComplete: boolean;
+  notice?: ReactNode;
+  review?: boolean;
 }) {
   const [state, change] = useState(initialState);
   useEffect(() => {
@@ -80,7 +93,6 @@ export function TaskSearch({
   const visible = results.slice(0, limit);
   const active = visible.findIndex((r) => r.task.id === selected);
   const index = active >= 0 ? active : 0;
-  const tags = [...new Set([...state.tags, ...availableTags(board)])].sort();
   const patch = (s: Partial<SearchState>) => {
     scroll.current = 0;
     if (list.current) list.current.scrollTop = 0;
@@ -91,9 +103,11 @@ export function TaskSearch({
   useLayoutEffect(() => {
     if (!suspended && list.current) list.current.scrollTop = scroll.current;
   }, [suspended]);
+  if (suspended) return null;
+  const tags = filtersOpen ? [...new Set([...state.tags, ...availableTags(board)])].sort() : [];
   const chips: { key: string; text: string; clear: () => void }[] = [];
   const optionLabels = {
-    scope: { all: 'All tasks', active: 'Active', archived: 'Archived' },
+    scope: { all: 'All tasks', active: 'On board', open: 'Open', archived: 'Archived' },
     status: { all: 'All columns', ...columns },
     category: { all: 'All categories', work: 'Work', personal: 'Personal' },
     due: {
@@ -103,7 +117,12 @@ export function TaskSearch({
       week: 'Due this week',
       none: 'No due date',
     },
-    reminder: { any: 'Any reminder', yes: 'Has reminder', no: 'No reminder' },
+    reminder: {
+      any: 'Any reminder',
+      scheduled: 'Not dismissed',
+      yes: 'Has reminder',
+      no: 'No reminder',
+    },
   };
   for (const key of ['scope', 'status', 'category', 'due', 'reminder'] as const) {
     if (state[key] !== emptySearch()[key])
@@ -119,11 +138,11 @@ export function TaskSearch({
       text: '#' + tag,
       clear: () => patch({ tags: state.tags.filter((t) => t !== tag) }),
     });
-  if (suspended) return null;
   return (
     <Dialog
       id="task-search-dialog"
-      title="Search tasks"
+      title={review ? 'Review tasks' : 'Search tasks'}
+      focusInput={!review}
       className="task-search-dialog"
       onClose={dismiss}
     >
@@ -133,10 +152,12 @@ export function TaskSearch({
           <input
             ref={input}
             id="search"
-            type="search"
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
             placeholder="Search titles, notes, and tags"
             aria-label="Search all tasks"
-            autoFocus
+            autoFocus={!review}
             autoComplete="off"
             spellCheck={false}
             role="combobox"
@@ -268,10 +289,13 @@ export function TaskSearch({
             Results cover downloaded tasks. More may appear as sync completes.
           </p>
         )}
-        <p className="task-search-hint">
-          Search any words, or use &quot;quotes&quot; for a phrase. Minor typos are matched too.
-        </p>
+        {!review && (
+          <p className="task-search-hint">
+            Search any words, or use &quot;quotes&quot; for a phrase. Minor typos are matched too.
+          </p>
+        )}
       </div>
+      {notice}
       <div className="task-search-scroll" ref={list}>
         <div id="task-search-results" role="listbox" aria-label="Matching tasks">
           {visible.map((result, i) => {
@@ -301,7 +325,21 @@ export function TaskSearch({
                   {columns[t.status]} · {t.category === 'work' ? 'Work' : 'Personal'}
                   {t.archivedAt && <span className="search-archive-badge">Archived</span>}
                   {result.approximate && ' · Similar match'}
-                  {t.dueDate && ` · Due ${t.dueDate}`}
+                  {t.dueDate && (
+                    <time
+                      dateTime={t.dueDate}
+                      className={
+                        t.dueDate < board.day && t.status !== 'done' && !t.archivedAt
+                          ? 'overdue'
+                          : undefined
+                      }
+                    >
+                      {' · '}
+                      {t.status !== 'done' && !t.archivedAt && t.dueDate < board.day
+                        ? dueLabel(t.dueDate, board.day)
+                        : 'Due ' + dueLabel(t.dueDate, board.day).replace('Overdue · ', '')}
+                    </time>
+                  )}
                 </span>
                 {!!t.tags.length && (
                   <span className="task-search-result-tags">

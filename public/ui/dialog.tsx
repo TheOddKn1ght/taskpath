@@ -1,5 +1,16 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+export function useUnsavedChanges(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+}
 export function Dialog({
   id,
   title,
@@ -8,6 +19,7 @@ export function Dialog({
   className = '',
   busy = false,
   animateClose = true,
+  focusInput = true,
 }: {
   id: string;
   title: string;
@@ -16,6 +28,7 @@ export function Dialog({
   className?: string;
   busy?: boolean;
   animateClose?: boolean;
+  focusInput?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     close = useRef(onClose),
@@ -25,7 +38,8 @@ export function Dialog({
     const d = ref.current!,
       opener = document.activeElement as HTMLElement | null;
     d.showModal();
-    d.querySelector<HTMLElement>('[autofocus],input:not([type="hidden"]),textarea')?.focus();
+    if (focusInput)
+      d.querySelector<HTMLElement>('[autofocus],input:not([type="hidden"]),textarea')?.focus();
     return () => {
       d.close();
       if (opener?.isConnected) opener.focus({ preventScroll: true });

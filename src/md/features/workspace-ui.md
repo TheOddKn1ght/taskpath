@@ -16,6 +16,8 @@ Board columns group tasks with restrained borders and rounded surfaces. Today ke
 
 Keyboard focus must remain visible on search and other controls. Hover effects must not move cards or change their hit targets. Preserve reduced-motion preferences and keep task actions available on touch devices.
 
+Keep the first cards of each column and the entire single-column phone board at their actual heights. Replacing an estimated height during a tap can move the intended target between press and release. A phone column jump should highlight the requested column even when several short columns share the last screen.
+
 During a task drag, reserve the card's original space. Use the midpoints of the visible cards to place a single insertion line, including in gaps, after the last card, and at the top of an empty column. On a filtered board, insert before the indicated visible task or append to the column. Returning to the original visible slot, cancelling, or releasing outside a column must leave the saved order untouched.
 
 Temporary notices and floating board controls must not intercept drops. Hide them while dragging and check the position again once the board is unobscured, even under a stationary finger.
@@ -47,3 +49,15 @@ Use short column-specific guidance on a new board. Make filters easy to spot and
 Keep keyboard shortcuts available from the guide and their controls. The task editor accepts Control or Command with Enter to save. Keep task and workspace menus within the available viewport, support keyboard dismissal and group related workspace choices. Across all palettes keep ordinary text at 4.5:1 or better on its surfaces, including selected accents and warnings. Keep checkboxes at 3:1 or better. Preserve the stronger text contrast of the high contrast themes.
 
 Keep the keyboard shortcut for creating tasks in the current view, matching the New task button. While the first download is unavailable, keep account, appearance and retry options usable and make actions that require a board unavailable. Keep each running timer's clock local to its display so it does not rerender every card on the board.
+
+Give the full board direct access to overdue and due-today work across columns. Count open tasks matching the current category and tag in workspace time. Hide empty shortcuts and leave Today focus quiet. Show the same deadlines in Stats, distinct from the Today and This Week planning columns. Let people open the tasks behind each current count. Use a temporary filtered search so returning to regular search retains its query, filters and place. Escape should close the search dialog without erasing the query. Keep Undo reachable when an edit returns to search.
+
+Allow date and greeting information to yield space to the full sync status on narrow desktops. On a long phone board, indicate the current column in the jump bar and leave enough scroll space for the last actions to clear the floating New task button. Keep navigation and action targets usable without horizontal scrolling. Explain planning, dates, offline storage and shortcuts in a scannable guide.
+
+Calendar overflow counts are actions. In Month, take focus to the selected day's full agenda. In Week and 3 days, keep the pinned deadline row short and offer the full list for a busy date without changing the layout or losing the visible hours. Preserve the time of day when paging through ranges. Today brings the workspace clock back into view even on the current range.
+
+A calendar move or resize only applies if the original schedule still matches the locally saved task. If another edit changed it during the gesture, keep that change and explain why the drop did not apply.
+
+Keep titles and actions readable on short and narrow cards. Use compact tag treatments in the archive and show schedule and tracked time in archived details. Make the duration and status controls line up in the timer list. Show the difference between a disabled control and work in progress.
+
+Size the statistics grid to the available content width, including when the sidebar is collapsed. Keep related counts in even rows so the last tile does not appear to belong to another group.

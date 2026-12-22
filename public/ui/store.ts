@@ -1,7 +1,7 @@
 import { parseWorkspaceHash } from '../router.js';
 import { startAutoLock } from '../auto-lock.js';
 import { fileState } from '../file-persistence.js';
-import { fileQueue, syncStatus, type SyncState } from './sync-status';
+import { fileQueue, type SyncState } from './sync-status';
 import type { Board, Route, Task, MutationResult, ArchiveResult } from '../types.js';
 import {
   lock,
@@ -20,11 +20,12 @@ export const columns = {
   done: 'Done',
 };
 export const boardOrder = ['today', 'week', 'later', 'done'] as const;
-interface Snapshot extends SyncState, ReturnType<typeof syncStatus> {
+interface Snapshot extends SyncState {
   phase: 'loading' | 'locked' | 'unlocked';
   board: Board | null;
   route: Route;
   epoch: number;
+  clockOffset: number;
   busy: boolean;
 }
 let snapshot: Snapshot = {
@@ -32,13 +33,11 @@ let snapshot: Snapshot = {
   board: null,
   route: { ...emptyRoute },
   epoch: 0,
+  clockOffset: 0,
   busy: false,
   error: '',
-  connection: 'Connecting…',
-  connectionStatus: 'pending',
   taskPending: 0,
   transfers: null,
-  fileAttention: false,
   authRequired: false,
   syncComplete: false,
 };
@@ -52,20 +51,46 @@ export const subscribe = (fn: () => void) => {
 export const getSnapshot = () => snapshot;
 export function publish(patch: Partial<Snapshot>) {
   snapshot = { ...snapshot, ...patch };
-  if (snapshot.phase === 'unlocked')
-    Object.assign(snapshot, syncStatus(snapshot, navigator.onLine));
   for (const fn of listeners) fn();
+}
+// Browser history can outlive the unlocked page. Keep tag names in memory only.
+const tagFilters = new Map<string, string>();
+function writeRoute(route: Route, replace: boolean) {
+  const hash = routeHash(route);
+  const current = history.state?.tagFilter;
+  const sameEntry = location.hash === hash;
+  const category = route.view === 'files' ? route.category : undefined;
+  if (
+    sameEntry &&
+    (tagFilters.get(current) ?? '') === route.tag &&
+    history.state?.category === category
+  )
+    return;
+  let tagFilter;
+  if (route.tag) {
+    tagFilter = tagFilters.get(current) === route.tag ? current : crypto.randomUUID();
+    tagFilters.set(tagFilter, route.tag);
+  }
+  history[replace || sameEntry ? 'replaceState' : 'pushState'](
+    { tagFilter, category },
+    '',
+    location.pathname + location.search + hash,
+  );
+}
+function currentRoute() {
+  const route = readRoute(location.hash);
+  const params = parseWorkspaceHash(location.hash)?.params;
+  const category = history.state?.category;
+  if (route.view === 'files' && (category === 'work' || category === 'personal'))
+    route.category = category;
+  if (!params?.has('tag')) route.tag = tagFilters.get(history.state?.tagFilter) || '';
+  if (params?.has('tag') || params?.has('q')) writeRoute(route, true);
+  return route;
 }
 export function navigate(patch: Partial<Route>, replace = false) {
   const route = { ...snapshot.route, ...patch };
   if (route.view !== 'board') delete route.focus;
-  const hash = routeHash(route);
-  if (location.hash !== hash)
-    history[replace ? 'replaceState' : 'pushState'](
-      null,
-      '',
-      location.pathname + location.search + hash,
-    );
+  writeRoute(route, replace);
   publish({ route });
 }
 let refreshing: Promise<void> | null = null;
@@ -88,6 +113,7 @@ export function refresh(): Promise<void> {
         if (!isUnlocked() || epoch !== snapshot.epoch || account !== selectedAccount()) continue;
         publish({
           board,
+          clockOffset: local.offset || 0,
           error:
             local.error ||
             (!board && !local.authRequired && (local.online === false || !navigator.onLine)
@@ -170,10 +196,10 @@ export function startRuntime(immediate: (fn: () => void) => void) {
   const abort = new AbortController(),
     options = { signal: abort.signal };
   const realtime = createRealtime({
-    sync: syncAfterCurrent,
+    sync: () => syncAfterCurrent({ waitForFiles: false }),
     needsRetry: async () => {
-      const { failed, pending } = fileQueue(await fileState());
-      return failed || pending > 0;
+      const transfers = fileQueue(await fileState());
+      return !transfers || transfers.failed || transfers.pending > 0;
     },
     localState,
     url: location.href,
@@ -199,12 +225,13 @@ export function startRuntime(immediate: (fn: () => void) => void) {
     )
       return;
     if (
-      transfers.pending !== snapshot.transfers?.pending ||
-      transfers.failed !== snapshot.transfers?.failed
+      transfers?.pending !== snapshot.transfers?.pending ||
+      transfers?.failed !== snapshot.transfers?.failed
     )
       publish({ transfers });
   };
   const locked = () => {
+    tagFilters.clear();
     realtime.pause();
     immediate(() =>
       publish({
@@ -212,21 +239,19 @@ export function startRuntime(immediate: (fn: () => void) => void) {
         board: null,
         route: { ...emptyRoute },
         epoch: snapshot.epoch + 1,
+        clockOffset: 0,
         busy: false,
         error: '',
-        connection: '',
-        connectionStatus: 'pending',
         taskPending: 0,
         online: undefined,
         transfers: null,
-        fileAttention: false,
         authRequired: false,
         syncComplete: false,
       }),
     );
   };
   const opened = () => {
-    publish({ phase: 'unlocked', route: readRoute(location.hash) });
+    publish({ phase: 'unlocked', route: currentRoute() });
     void refreshFiles();
     void refresh();
     void realtime.resume();
@@ -274,11 +299,16 @@ export function startRuntime(immediate: (fn: () => void) => void) {
     },
     options,
   );
+  const restoreRoute = () => {
+    if (isUnlocked() && (!location.hash || parseWorkspaceHash(location.hash)))
+      publish({ route: currentRoute() });
+  };
+  window.addEventListener('hashchange', restoreRoute, options);
+  // Browsers skip hashchange between entries with the same sanitized URL.
   window.addEventListener(
-    'hashchange',
+    'popstate',
     () => {
-      if (!location.hash || parseWorkspaceHash(location.hash))
-        publish({ route: readRoute(location.hash) });
+      if (location.hash === routeHash(snapshot.route)) restoreRoute();
     },
     options,
   );

@@ -17,3 +17,5 @@ Store the accumulated milliseconds and optional active start timestamp inside th
 Stats respect the current category and tag filters. Include archived tasks and exclude deleted tasks. Show all-time tracked duration, the number of tracked tasks and running timers, average duration per tracked task, and a per-task breakdown. Include running intervals. These durations measure explicitly tracked work, separately from creation-to-completion lead time. Do not imply daily or weekly attribution from an accumulated total.
 
 Key sources: `public/time-tracking.ts`, `public/offline-model.ts`, `public/ui/time-tracking.tsx`, and `public/stats.ts`.
+
+Opening a timer from a card should take the user directly to that task. Keep actionable timers above completed and archived history and bring newly added tasks into view. After completion keep focus on a neighboring open timer if available. Changing views must use the same local clock correction so elapsed time cannot jump back to the last board refresh. Only the changing durations need a per-second update.

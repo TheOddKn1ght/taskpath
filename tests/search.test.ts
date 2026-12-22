@@ -1,5 +1,12 @@
 import { test, expect } from 'bun:test';
-import { emptySearch, searchTasks, noteSnippet, type SearchState } from '../public/search';
+import {
+  emptySearch,
+  searchTasks,
+  noteSnippet,
+  type SearchState,
+  selectionSearch,
+  type TaskSelection,
+} from '../public/search';
 import type { Task } from '../public/types';
 const calendar = { day: '2026-09-27', week: '2026-09-21' };
 const task = (id: string, values: Partial<Task> = {}): Task => ({
@@ -143,4 +150,31 @@ test('cached index preserves results across cloned tasks, edits, removal and new
   tasks = [task('a', { title: 'Different account' })];
   verify('café');
   verify('different');
+});
+
+test('review links return the tasks behind filtered board and statistics counts', () => {
+  const match = {
+    tags: ['client'],
+    category: 'work' as const,
+    dueDate: calendar.day,
+    reminderAt: '2026-09-27T14:00:00Z',
+  };
+  const tasks = [
+    task('due', match),
+    task('dismissed', { ...match, reminderDismissedAt: '2026-09-27T14:10:00Z' }),
+    task('old', { ...match, dueDate: '2026-09-20', reminderAt: null }),
+    task('done', { ...match, status: 'done' }),
+    task('archived', { ...match, archivedAt: '2026-09-21T00:00:00Z' }),
+    task('other', { ...match, category: 'personal' }),
+    task('untagged', { ...match, tags: [] }),
+    task('removed', { ...match, deletedAt: '2026-09-24T00:00:00Z' }),
+  ];
+  const review = (selection: TaskSelection) =>
+    ids(tasks, '', selectionSearch({ category: 'work', tag: 'client' }, selection));
+  expect(review({ due: 'today' })).toEqual(['dismissed', 'due']);
+  expect(review({ due: 'week' })).toEqual(['dismissed', 'due']);
+  expect(review({ due: 'overdue' })).toEqual(['old']);
+  expect(review({ reminder: 'scheduled' })).toEqual(['due']);
+  expect(review({ status: 'done' })).toEqual(['done']);
+  expect(review({ status: 'later' })).toEqual(['dismissed', 'due', 'old']);
 });

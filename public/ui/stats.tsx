@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
-import type { Board, Route } from '../types.js';
-import { computeStats, LEAD_WINDOW_DAYS } from '../stats.js';
+import type { Board, Route, Task } from '../types.js';
+import type { TaskSelection } from '../search.js';
+import { computeStats, trackingStats, LEAD_WINDOW_DAYS } from '../stats.js';
 import { shiftDate } from '../picker-model.js';
 import { Icon } from './icons';
 import { useTrackingClock } from './time-tracking';
@@ -21,21 +22,29 @@ function Tile({
   value,
   note,
   warning = false,
+  onClick,
 }: {
   label: string;
   value: ReactNode;
   note?: string;
   warning?: boolean;
+  onClick?: () => void;
 }) {
+  const Element = onClick ? 'button' : 'div';
   return (
-    <div className={`stat-tile${warning ? ' is-warning' : ''}`}>
+    <Element
+      onClick={onClick}
+      aria-haspopup={onClick ? 'dialog' : undefined}
+      className={`stat-tile${warning ? ' is-warning' : ''}`}
+    >
       <span className="stat-label">
         {warning && <Icon name="info" />}
         {label}
       </span>
       <strong className="stat-value">{value}</strong>
       {note && <span className="stat-note">{note}</span>}
-    </div>
+      {onClick && <Icon name="arrow-up-right" />}
+    </Element>
   );
 }
 interface Point {
@@ -166,22 +175,72 @@ function Breakdown({
     </figure>
   );
 }
-export function StatsView({ board, route }: { board: Board; route: Route }) {
-  const now = useTrackingClock(
-    board.serverTime,
-    board.tasks.some((task) => !!task.timeTracking?.startedAt),
+function TrackingStats({ tasks }: { tasks: Task[] }) {
+  const now = useTrackingClock(tasks.some((task) => !!task.timeTracking?.startedAt));
+  const tracking = trackingStats(tasks, now);
+  return (
+    <section className="stats-group" aria-labelledby="stats-tracked">
+      <h3 id="stats-tracked">Tracked work time</h3>
+      {tracking.count ? (
+        <>
+          <div className="stat-tiles">
+            <Tile label="Total tracked" value={formatTrackedTime(tracking.totalMs)} />
+            <Tile label="Tracked tasks" value={number(tracking.count)} />
+            <Tile label="Running timers" value={number(tracking.running)} />
+            <Tile label="Average per tracked task" value={formatTrackedTime(tracking.averageMs)} />
+          </div>
+          <div className="tracking-table-wrap">
+            <table className="tracking-table">
+              <thead>
+                <tr>
+                  <th scope="col">Task</th>
+                  <th scope="col">Time spent</th>
+                  <th scope="col">Timer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tracking.tasks.map((task) => (
+                  <tr key={task.id}>
+                    <th scope="row">{task.title}</th>
+                    <td>{formatTrackedTime(task.elapsedMs)}</td>
+                    <td>{task.running ? 'Running' : 'Paused'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <p className="stats-empty">Add a task in Time tracking to start an optional timer.</p>
+      )}
+      <p className="stats-caption">
+        All-time tracked work, including archived tasks and running timers. Paused time is excluded.
+        Untracked tasks do not affect the average.
+      </p>
+    </section>
+  );
+}
+export function StatsView({
+  board,
+  route,
+  reviewTasks,
+}: {
+  board: Board;
+  route: Route;
+  reviewTasks: (selection: TaskSelection) => void;
+}) {
+  const tasks = useMemo(
+    () =>
+      board.tasks.filter(
+        (t) =>
+          (route.category === 'all' || t.category === route.category) &&
+          (!route.tag || t.tags.includes(route.tag)),
+      ),
+    [board.tasks, route.category, route.tag],
   );
   const stats = useMemo(
-    () =>
-      computeStats(
-        board.tasks.filter(
-          (t) =>
-            (route.category === 'all' || t.category === route.category) &&
-            (!route.tag || t.tags.includes(route.tag)),
-        ),
-        { day: board.day, week: board.week, timezone: board.timezone, now },
-      ),
-    [board.tasks, board.day, board.week, board.timezone, route.category, route.tag, now],
+    () => computeStats(tasks, { day: board.day, week: board.week, timezone: board.timezone }),
+    [tasks, board.day, board.week, board.timezone],
   );
   const scope = [
     route.category !== 'all' ? (route.category === 'work' ? 'Work' : 'Personal') : '',
@@ -194,18 +253,56 @@ export function StatsView({ board, route }: { board: Board; route: Route }) {
     <section id="stats-view" className="stats-view" tabIndex={-1} aria-labelledby="stats-title">
       <header className="view-heading">
         <h2 id="stats-title">Statistics</h2>
-        <p>{scope ? `Showing ${scope} tasks.` : 'How your planning is going.'}</p>
+        <p>
+          {scope
+            ? `Showing ${scope} tasks.`
+            : 'Select a count under Right now to review those tasks.'}
+        </p>
       </header>
       <section className="stats-group" aria-labelledby="stats-now">
         <h3 id="stats-now">Right now</h3>
         <div className="stat-tiles">
-          <Tile label="Today" value={number(stats.open.today)} />
-          <Tile label="This Week" value={number(stats.open.week)} />
-          <Tile label="Later" value={number(stats.open.later)} />
-          <Tile label="Done, not archived" value={number(stats.done)} />
-          <Tile label="Overdue" value={number(stats.overdue)} warning={stats.overdue > 0} />
-          <Tile label="Due this week" value={number(stats.dueThisWeek)} />
-          <Tile label="Reminders set" value={number(stats.reminders)} />
+          <Tile
+            onClick={() => reviewTasks({ status: 'today' })}
+            label="Today"
+            value={number(stats.open.today)}
+          />
+          <Tile
+            onClick={() => reviewTasks({ status: 'week' })}
+            label="This Week"
+            value={number(stats.open.week)}
+          />
+          <Tile
+            onClick={() => reviewTasks({ status: 'later' })}
+            label="Later"
+            value={number(stats.open.later)}
+          />
+          <Tile
+            onClick={() => reviewTasks({ status: 'done' })}
+            label="Done on board"
+            value={number(stats.done)}
+          />
+          <Tile
+            onClick={() => reviewTasks({ due: 'overdue' })}
+            label="Overdue"
+            value={number(stats.overdue)}
+            warning={stats.overdue > 0}
+          />
+          <Tile
+            onClick={() => reviewTasks({ due: 'today' })}
+            label="Due today"
+            value={number(stats.dueToday)}
+          />
+          <Tile
+            onClick={() => reviewTasks({ due: 'week' })}
+            label="Due this week"
+            value={number(stats.dueThisWeek)}
+          />
+          <Tile
+            onClick={() => reviewTasks({ reminder: 'scheduled' })}
+            label="Reminders set"
+            value={number(stats.reminders)}
+          />
         </div>
       </section>
       <section className="stats-group" aria-labelledby="stats-trends">
@@ -285,48 +382,7 @@ export function StatsView({ board, route }: { board: Board; route: Route }) {
           />
         </div>
       </section>
-      <section className="stats-group" aria-labelledby="stats-tracked">
-        <h3 id="stats-tracked">Tracked work time</h3>
-        {stats.tracking.count ? (
-          <>
-            <div className="stat-tiles">
-              <Tile label="Total tracked" value={formatTrackedTime(stats.tracking.totalMs)} />
-              <Tile label="Tracked tasks" value={number(stats.tracking.count)} />
-              <Tile label="Running timers" value={number(stats.tracking.running)} />
-              <Tile
-                label="Average per tracked task"
-                value={formatTrackedTime(stats.tracking.averageMs)}
-              />
-            </div>
-            <div className="tracking-table-wrap">
-              <table className="tracking-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Task</th>
-                    <th scope="col">Time spent</th>
-                    <th scope="col">Timer</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.tracking.tasks.map((task) => (
-                    <tr key={task.id}>
-                      <th scope="row">{task.title}</th>
-                      <td>{formatTrackedTime(task.elapsedMs)}</td>
-                      <td>{task.running ? 'Running' : 'Paused'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        ) : (
-          <p className="stats-empty">Add a task in Time tracking to start an optional timer.</p>
-        )}
-        <p className="stats-caption">
-          All-time tracked work, including archived tasks and running timers. Paused time is
-          excluded. Untracked tasks do not affect the average.
-        </p>
-      </section>
+      <TrackingStats tasks={tasks} />
       <section className="stats-group" aria-labelledby="stats-lead">
         <h3 id="stats-lead">Time to complete</h3>
         {stats.lead ? (

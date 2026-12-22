@@ -1,7 +1,8 @@
-/* The file vault shares the workspace palettes and keeps filenames out of markup. */
-.files-view .toolbar > .search,
 .files-view .task-filters {
   display: none;
+}
+#files-view {
+  container-type: inline-size;
 }
 
 @media (min-width: 761px) {
@@ -30,67 +31,179 @@
   font-size: 22px;
 }
 
+.files-heading p,
 .files-usage,
-.files-status {
+.files-status,
+.file-info p {
   font-size: 12px;
+  line-height: 1.5;
   color: var(--muted);
-  margin-top: 8px;
-}
-
-#files-view > input {
-  width: 100%;
-  max-width: 400px;
-  min-height: 44px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--surface);
-  padding: 10px;
-}
-
-.files-status {
-  margin: 16px 0;
-  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-.files-status[data-error='true'] {
-  color: var(--warning);
-}
-
-.file-row {
+.files-heading p,
+.file-state {
   display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.files-heading p {
+  margin-top: 6px;
+}
+.files-heading p svg,
+.file-state svg {
+  width: 14px;
+  height: 14px;
+}
+.files-toolbar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid var(--line);
-  padding: 16px 0;
+  margin-bottom: 16px;
+}
+.files-search {
+  flex: 1 1 220px;
+  max-width: 420px;
+  min-width: 0;
+  position: relative;
+}
+.files-search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.files-search input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-button);
+  background: var(--surface);
+  padding: 10px 12px 10px 38px;
+}
+.files-search input::placeholder {
+  color: var(--muted);
+}
+.files-usage {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+.files-usage span {
+  display: inline-block;
+}
+.files-usage .storage-separator {
+  white-space: pre;
+}
+@container (width < 400px) {
+  .files-usage span:first-child {
+    display: block;
+  }
+  .files-usage .storage-separator {
+    display: none;
+  }
+}
+.files-usage meter {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 7px;
+  background: var(--line);
+  border: none;
+  border-radius: 6px;
+  overflow: hidden;
+  appearance: none;
+}
+.files-usage meter::-webkit-meter-bar {
+  background: var(--line);
+  border: none;
+}
+.files-usage meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.files-usage meter::-moz-meter-bar {
+  background: var(--accent);
 }
 
-.file-info {
-  min-width: 0;
+.files-status:not(:empty) {
+  margin-bottom: 16px;
+  white-space: pre-line;
+}
+.file-failures {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-card);
+  background: var(--error-bg);
+}
+.file-failures button {
+  min-width: 44px;
+  color: inherit;
+}
+.files-status[data-error='true'],
+.file-state[data-error='true'],
+.files-usage strong,
+.file-action-dialog [role='alert'] {
+  color: var(--warning);
+}
+
+.files-list:not(:empty) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.file-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+.file-row + .file-row {
+  border-top: 1px solid var(--line);
+}
+.file-type {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: var(--column);
+  color: var(--accent);
+  border-radius: var(--radius-button);
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .file-info h3 {
   font-size: 14px;
   font-weight: 550;
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   overflow-wrap: anywhere;
 }
 
 .file-info p {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+}
+.file-state svg {
+  color: var(--accent);
+}
+.file-state[data-error='true'] svg {
+  color: inherit;
 }
 
 .file-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  flex-shrink: 0;
 }
 
-.file-actions button,
 #files-view button {
   min-height: 44px;
 }
@@ -99,6 +212,13 @@
   padding: 40px 16px;
   color: var(--muted);
   text-align: center;
+}
+.files-empty svg {
+  display: block;
+  margin: 0 auto 12px;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
 }
 
 .files-dragover {
@@ -112,8 +232,10 @@
 
 .file-preview h2 {
   overflow-wrap: anywhere;
-  padding-right: 50px;
   font-size: 16px;
+}
+.file-preview .icon-button {
+  flex: none;
 }
 
 .file-preview img {
@@ -129,18 +251,12 @@
   margin-top: 12px;
 }
 
-.file-preview-close {
-  position: absolute;
-  right: 16px;
-  top: 12px;
-  width: auto;
-  min-width: 44px;
-  min-height: 44px;
-}
-
 .file-action-dialog p {
   margin: 16px 0;
   overflow-wrap: anywhere;
+}
+.file-action-dialog .dialog-actions {
+  flex-wrap: wrap;
 }
 
 .file-action-dialog input {
@@ -156,27 +272,6 @@ body.vault-locked #files-view {
   display: none;
 }
 
-@media (max-width: 760px) {
-  .file-row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .file-actions {
-    display: flex;
-    flex-wrap: nowrap;
-  }
-  .file-actions button {
-    width: auto;
-  }
-  #files-view > input,
-  .file-action-dialog input {
-    font-size: 16px;
-  }
-}
-
-.file-actions {
-  align-items: center;
-}
 .file-action-button,
 .file-sync-button {
   display: inline-flex;
@@ -216,9 +311,17 @@ body.vault-locked #files-view {
 .file-menu-popover button {
   min-height: 44px;
 }
+@container (width < 660px) {
+  .files-search,
+  .files-usage {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
 @media (max-width: 760px) {
-  .file-actions .file-menu-trigger {
-    margin-left: auto;
+  .files-search input,
+  .file-action-dialog input {
+    font-size: 16px;
   }
   .files-heading .primary-button {
     flex: 0 1 auto;
@@ -227,5 +330,21 @@ body.vault-locked #files-view {
     flex: 0 1 auto;
     margin-left: auto;
     border-color: transparent;
+  }
+}
+@container (width < 490px) {
+  .file-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px 12px;
+  }
+  .file-actions {
+    grid-column: 1 / -1;
+    gap: 6px;
+  }
+  .file-actions .file-action-button {
+    flex: 1;
+    padding: 8px 4px;
+    gap: 5px;
   }
 }

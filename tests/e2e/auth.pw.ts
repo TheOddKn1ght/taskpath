@@ -1,4 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+const password = 'browser harness password 2026';
+const replacement = 'new password for the browser test';
+
+async function signIn(page: Page, remember = false) {
+  const { userId } = await (await page.request.get('/test-account?fresh=1')).json();
+  await page.goto('/');
+  await page.locator('#unlock-user').fill(userId);
+  await page.locator('#unlock-password').fill(password);
+  if (remember) await page.getByRole('checkbox', { name: 'Remember this device' }).check();
+  await page.locator('#unlock-submit').click();
+  await expect(page.locator('#save-status')).toContainText('All changes synced');
+}
+
+async function fillPasswordChange(page: Page) {
+  await page.getByLabel('Current password', { exact: true }).fill(password);
+  await page.getByLabel('New password', { exact: true }).fill(replacement);
+  await page.getByLabel('Confirm new password', { exact: true }).fill(replacement);
+}
 
 test('sign-in help and password visibility are keyboard accessible', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -64,6 +83,9 @@ test('a narrow invitation shows the full ID and allows manual copying', async ({
   await expect(page.locator('body')).toHaveAttribute('data-copied', id);
   await page.getByLabel('Password', { exact: true }).fill('first password to test');
   await page.getByLabel('Confirm password', { exact: true }).fill('different test password');
+  await expect(page.getByLabel('Confirm password', { exact: true })).toHaveAccessibleDescription(
+    'No match',
+  );
   await page.getByRole('button', { name: 'Show password', exact: true }).click();
   await page.getByRole('button', { name: 'Create vault' }).click();
   await expect(page.getByRole('alert')).toContainText('do not match');
@@ -71,7 +93,39 @@ test('a narrow invitation shows the full ID and allows manual copying', async ({
     const input = page.getByLabel(label, { exact: true });
     await expect(input).toHaveAttribute('type', 'password');
     await expect(input).toHaveValue('');
+    await expect(input).not.toHaveAttribute('aria-invalid', 'true');
   }
+});
+
+test('setup checks local fields before interrupting an existing workspace', async ({
+  page,
+  context,
+}) => {
+  await signIn(page, true);
+  const invite = await context.newPage();
+  await invite.goto('/test-invitation');
+  await invite.getByRole('link').click();
+  const first = invite.getByLabel('Password', { exact: true });
+  const confirm = invite.getByLabel('Confirm password', { exact: true });
+  const phrase = '🌱'.repeat(14);
+  await first.fill(phrase);
+  await first.blur();
+  await expect(first).toHaveAttribute('aria-invalid', 'true');
+  await first.fill(phrase + 'a');
+  await expect(first).toHaveAccessibleDescription('Valid length');
+  await confirm.fill(phrase + 'a');
+  await expect(confirm).toHaveAccessibleDescription('Matches');
+  await first.fill(phrase + 'b');
+  await expect(confirm).toHaveAccessibleDescription('No match');
+  await confirm.fill(phrase + 'b');
+  await invite.getByLabel('Nickname (optional)').fill('x'.repeat(41));
+  await invite.getByRole('button', { name: 'Create vault' }).click();
+  await expect(invite.getByRole('alert')).toContainText('40 characters');
+  await expect(first).toHaveValue('');
+  await expect(confirm).toHaveValue('');
+  await expect(page.locator('#main')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#save-status')).toContainText('All changes synced');
 });
 
 test('incomplete setup links offer sign-in without collecting credentials', async ({ page }) => {
@@ -83,21 +137,11 @@ test('incomplete setup links offer sign-in without collecting credentials', asyn
 });
 
 test('changing a password resumes sync under the replacement session', async ({ page }) => {
-  const { userId } = await (await page.request.get('/test-account?fresh=1')).json();
-  const password = 'browser harness password 2026';
-  await page.goto('/');
-  await page.locator('#unlock-user').fill(userId);
-  await page.locator('#unlock-password').fill(password);
-  await page.locator('#unlock-submit').click();
+  await signIn(page);
   const status = page.locator('#save-status');
-  await expect(status).toContainText('All changes synced');
   await page.locator('.app-menu').click();
   await page.getByRole('menuitem', { name: 'Change password…', exact: true }).click();
-  await page.getByLabel('Current password', { exact: true }).fill(password);
-  await page.getByLabel('New password', { exact: true }).fill('new password for the browser test');
-  await page
-    .getByLabel('Confirm new password', { exact: true })
-    .fill('new password for the browser test');
+  await fillPasswordChange(page);
   await page.getByRole('button', { name: 'Show new password' }).click();
   let reauthenticated = false;
   const resumed = page.waitForResponse(
@@ -111,5 +155,43 @@ test('changing a password resumes sync under the replacement session', async ({ 
   await page.getByRole('button', { name: 'Change password', exact: true }).click();
   await resumed;
   await expect(page.locator('#password-dialog')).toHaveCount(0);
+  await expect(page.locator('#toast-message')).toHaveText('Password changed.');
   await expect(status).toContainText('All changes synced');
+});
+
+test.describe('password change recovery', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('distinguishes an unconfirmed change from a failed replacement sign-in', async ({
+    page,
+  }) => {
+    await signIn(page);
+    await page.locator('.app-menu').click();
+    await page.getByRole('menuitem', { name: 'Change password…', exact: true }).click();
+    await fillPasswordChange(page);
+    const save = page.getByRole('button', { name: 'Change password', exact: true });
+    const dialog = page.locator('#password-dialog');
+    await page.route('**/api/auth/config*', (route) => route.abort(), { times: 1 });
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText('Connect to Taskpath');
+    await fillPasswordChange(page);
+    await page.route('**/api/auth/password', (route) => route.abort(), { times: 1 });
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText('Keep both passwords');
+    for (const input of await dialog.locator('[data-password]').all()) {
+      await expect(input).toHaveValue('');
+    }
+    await fillPasswordChange(page);
+    await page.route('**/api/auth/login', (route) => route.abort(), { times: 1 });
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText('sign in with your new password');
+    await expect(dialog.locator('form')).toHaveCount(0);
+    const back = dialog.getByRole('button', { name: 'Back to workspace' });
+    await expect(back).toBeFocused();
+    await back.click();
+    await page.getByRole('link', { name: 'Sign in to sync' }).click();
+    await page.locator('#unlock-password').fill(replacement);
+    await page.locator('#unlock-submit').click();
+    await expect(page.locator('#save-status')).toContainText('All changes synced');
+  });
 });

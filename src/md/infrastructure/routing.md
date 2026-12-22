@@ -9,3 +9,7 @@ Offline task operations use their own named table because they run in the unlock
 Workspace hash navigation has one registry shared by parsing, hash-change handling, and sidebar labels. Preserve category, tag, and Today focus behavior. Unknown hashes fall back when opening the app but are ignored by the live workspace handler, so authentication fragments are not mistaken for navigation.
 
 Key sources: `public/router.ts`, `public/ui/routes.ts`, `src/router.ts`, `src/server.ts`, and `public/offline-model.ts`.
+
+Workspace navigation must not copy plaintext tag names into browser history. Accept existing links containing a tag or query, then replace that entry with a clean URL after reading it. Keep tag selections in page memory, using an opaque history state reference for Back and Forward. Lock and reload discard the mapping, so the view, category and Today focus can survive while the private tag filter clears. The app cannot erase previously saved links or browser history.
+
+History entries can share a URL after private filters are removed. Restore each entry's filters on traversal, including the category when passing through Files. Keep the Files URL independent of task filters.

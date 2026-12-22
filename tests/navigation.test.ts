@@ -6,7 +6,7 @@ test('all views round-trip through refresh and history fragments', () => {
     expect(readRoute(routeHash(route))).toEqual(route);
   }
 });
-test('Legacy search can be read but is never serialized', async () => {
+test('Legacy searches and tags are read but never serialized', () => {
   const route = {
     view: 'archive' as const,
     query: 'Private café & plans? #today + 50% / 日本語 <script> &setup=not-a-token',
@@ -15,7 +15,9 @@ test('Legacy search can be read but is never serialized', async () => {
   };
   const url = new URL('/login?source=saved' + routeHash(route), 'https://test.example');
   expect(url.search).toBe('?source=saved');
-  expect(readRoute(url.hash)).toEqual({ ...route, query: '' });
+  expect(url.hash).toBe('#archive?category=work');
+  expect(readRoute(url.hash)).toEqual({ ...route, query: '', tag: '' });
+  expect(readRoute('#archive?tag=' + encodeURIComponent(route.tag)).tag).toBe(route.tag);
   expect(readRoute('#archive?q=' + encodeURIComponent(route.query)).query).toBe(route.query);
   expect(new URLSearchParams(url.hash.slice(1)).has('setup')).toBe(false);
 });
@@ -72,7 +74,7 @@ test('Today focus round-trips with filters and is restricted to Board', () => {
     category: 'work' as const,
     tag: 'home',
   };
-  expect(readRoute(routeHash(route))).toEqual({ ...route, query: '' });
+  expect(readRoute(routeHash(route))).toEqual({ ...route, query: '', tag: '' });
   expect(readRoute('#board?focus=unknown')).toEqual(emptyRoute);
   expect(readRoute('#archive?focus=today')).toEqual({ ...emptyRoute, view: 'archive' });
   expect(readRoute('#files?focus=today')).toEqual({ ...emptyRoute, view: 'files' });

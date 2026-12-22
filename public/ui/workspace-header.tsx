@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
-import type { Route } from '../types.js';
+import type { Board, Route } from '../types.js';
+import type { TaskSelection } from '../search.js';
+import { deadlineCounts } from '../stats.js';
 import { Icon } from './icons';
 import { BrandMark } from './brand';
 import { Select } from './pickers';
 import { navigate } from './store';
 import { WorkspaceMenu, type WorkspaceOption } from './workspace-menu';
 export function WorkspaceHeader({
-  ready,
+  board,
+  reviewTasks,
   route,
   tags,
   greeting,
@@ -19,7 +22,8 @@ export function WorkspaceHeader({
 }: {
   syncStatus: ReactNode;
   openSearch: () => void;
-  ready: boolean;
+  board: Board | null;
+  reviewTasks: (selection: TaskSelection) => void;
   route: Route;
   tags: string[];
   greeting: string;
@@ -29,6 +33,10 @@ export function WorkspaceHeader({
   options: WorkspaceOption[];
 }) {
   const filtered = !!route.tag || route.category !== 'all';
+  const { overdue, dueToday } =
+    board && route.view === 'board' && !route.focus
+      ? deadlineCounts(board.tasks, board.day, route)
+      : { overdue: 0, dueToday: 0 };
   return (
     <header
       className={
@@ -63,20 +71,43 @@ export function WorkspaceHeader({
         <Icon name="palette" />
       </button>
       <WorkspaceMenu options={options} />
-      <div className="toolbar" hidden={!ready}>
-        <button
-          id="open-search"
-          type="button"
-          className="search"
-          aria-label="Search all tasks"
-          aria-keyshortcuts="/"
-          onClick={openSearch}
-          hidden={route.view === 'files'}
-        >
-          <Icon name="search" />
-          <span>Search tasks…</span>
-          <kbd>/</kbd>
-        </button>
+      <div className="toolbar" hidden={!board}>
+        <div className="search-group" hidden={route.view === 'files'}>
+          <button
+            id="open-search"
+            type="button"
+            className="search"
+            aria-label="Search all tasks"
+            aria-keyshortcuts="/"
+            onClick={openSearch}
+          >
+            <Icon name="search" />
+            <span>
+              Search<span className="search-object"> tasks</span>…
+            </span>
+            <kbd>/</kbd>
+          </button>
+          {(overdue > 0 || dueToday > 0) && (
+            <div className="deadlines" role="group" aria-label="Open tasks by due date">
+              {overdue > 0 && (
+                <button
+                  type="button"
+                  className="overdue"
+                  onClick={() => reviewTasks({ due: 'overdue' })}
+                >
+                  <Icon name="info" />
+                  {overdue} overdue
+                </button>
+              )}
+              {dueToday > 0 && (
+                <button type="button" onClick={() => reviewTasks({ due: 'today' })}>
+                  <Icon name="calendar" />
+                  {dueToday} due today
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         <div className="task-filters" data-category={route.category} data-tagged={!!route.tag}>
           <Select
             id="category-filter"

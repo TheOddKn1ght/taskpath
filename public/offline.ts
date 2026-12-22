@@ -320,16 +320,22 @@ export function acceptEncrypted(
   record.error = null;
   record.conflicts = response.conflicts || 0;
 }
-let syncing: Promise<void> | null = null;
-export async function syncAfterCurrent() {
-  if (syncing)
+let syncingTasks: Promise<void> | null = null;
+export async function syncAfterCurrent({ waitForFiles = true } = {}) {
+  if (syncingTasks)
     try {
-      await syncing;
+      await syncingTasks;
     } catch {}
-  return sync();
+  await syncTasks();
+  const transfers = syncFiles({ afterCurrent: true });
+  if (waitForFiles) await transfers;
 }
-export function sync() {
-  if (syncing) return syncing;
+export async function sync() {
+  await syncTasks();
+  await syncFiles();
+}
+function syncTasks() {
+  if (syncingTasks) return syncingTasks;
   let continueSync = false;
   const run = async () => {
     if (!page) await loadAccount();
@@ -405,22 +411,16 @@ export function sync() {
       throw error;
     }
   };
-  const combined = async () => {
-    await run();
-    await syncFiles();
-  };
-  syncing = (
-    globalThis.navigator?.locks
-      ? navigator.locks.request('taskpath-accounts-sync', combined)
-      : combined()
+  syncingTasks = (
+    globalThis.navigator?.locks ? navigator.locks.request('taskpath-accounts-sync', run) : run()
   ).finally(() => {
-    syncing = null;
+    syncingTasks = null;
     if (continueSync && page && isUnlocked())
       setTimeout(() => {
         void sync().catch(() => {});
       }, 0);
   });
-  return syncing;
+  return syncingTasks;
 }
 async function plaintext(record: EncryptedRecord, token: number) {
   assertUnlocked(record, token);

@@ -33,6 +33,10 @@ button {
 
 button:disabled {
   opacity: 0.5;
+  cursor: default;
+}
+
+button[aria-busy='true'] {
   cursor: wait;
 }
 

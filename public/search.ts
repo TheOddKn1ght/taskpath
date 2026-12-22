@@ -1,13 +1,13 @@
-import type { Task, Status, Category } from './types.js';
+import type { Task, Status, Category, Route } from './types.js';
 
 export interface SearchState {
   query: string;
-  scope: 'all' | 'active' | 'archived';
+  scope: 'all' | 'active' | 'open' | 'archived';
   status: 'all' | Status;
   category: 'all' | Category;
   tags: string[];
   due: 'any' | 'overdue' | 'today' | 'week' | 'none';
-  reminder: 'any' | 'yes' | 'no';
+  reminder: 'any' | 'yes' | 'no' | 'scheduled';
 }
 export const emptySearch = (): SearchState => ({
   query: '',
@@ -18,6 +18,20 @@ export const emptySearch = (): SearchState => ({
   due: 'any',
   reminder: 'any',
 });
+export type TaskSelection =
+  { status: Status } | { due: 'overdue' | 'today' | 'week' } | { reminder: 'scheduled' };
+export function selectionSearch(
+  route: Pick<Route, 'category' | 'tag'>,
+  selection: TaskSelection,
+): SearchState {
+  return {
+    ...emptySearch(),
+    scope: 'status' in selection ? 'active' : 'open',
+    category: route.category,
+    tags: route.tag ? [route.tag] : [],
+    ...selection,
+  };
+}
 export type MatchRange = [number, number];
 export interface SearchResult {
   task: Task;
@@ -107,6 +121,7 @@ function matches(
 function accepts(t: Task, s: SearchState, day: string, weekEnd: string, week: string) {
   if (
     t.deletedAt ||
+    (s.scope === 'open' && (t.archivedAt || t.status === 'done')) ||
     (s.scope === 'active' && t.archivedAt) ||
     (s.scope === 'archived' && !t.archivedAt)
   )
@@ -119,6 +134,7 @@ function accepts(t: Task, s: SearchState, day: string, weekEnd: string, week: st
   if (!s.tags.every((tag) => t.tags.includes(tag))) return false;
   if ((s.reminder === 'yes' && !t.reminderAt) || (s.reminder === 'no' && t.reminderAt))
     return false;
+  if (s.reminder === 'scheduled' && (!t.reminderAt || t.reminderDismissedAt)) return false;
   switch (s.due) {
     case 'none':
       return !t.dueDate;

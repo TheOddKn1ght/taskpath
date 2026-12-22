@@ -162,10 +162,31 @@
   pointer-events: auto;
 }
 
+.calendar-more {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--selection);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.calendar-more:hover {
+  text-decoration: underline;
+}
+
+.calendar-more:focus-visible,
+.week-due .calendar-task:focus-visible {
+  outline-offset: -2px;
+}
+
 .month-more {
   padding: 0 6px;
-  color: var(--muted);
-  font-size: 11px;
+  text-align: left;
 }
 
 .calendar-task {
@@ -257,10 +278,25 @@
 
 .calendar-agenda {
   margin-top: 20px;
+  scroll-margin-top: 16px;
   padding: 0 14px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--column);
+}
+
+.calendar-agenda:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+#calendar-deadlines .calendar-list {
+  margin-top: 16px;
+}
+
+#calendar-deadlines .calendar-task {
+  min-height: 44px;
+  justify-content: center;
 }
 
 .calendar-day-header {
@@ -324,6 +360,7 @@
     padding: 0;
     text-align: center;
     font-size: 10px;
+    min-height: 36px;
   }
 }
 @media (max-width: 760px) {
@@ -467,11 +504,9 @@
 }
 .week-due {
   min-height: 28px;
-  max-height: 80px;
-  overflow: auto;
-  scrollbar-width: thin;
   padding: 2px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 .week-day,
@@ -624,6 +659,7 @@
   right: 0;
   pointer-events: none;
   height: 2px;
+  scroll-margin-block: 16px;
   background: var(--calendar-now);
 }
 .week-now::before {
@@ -691,7 +727,6 @@
     font-size: 10px;
   }
   .week-due {
-    max-height: 54px;
     padding-inline: 1px;
   }
 }

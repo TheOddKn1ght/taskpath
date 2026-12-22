@@ -2,7 +2,7 @@ import { TagManager } from './tags';
 import { availableTags } from '../tags.js';
 import { HistoryDialog, AutoLockDialog } from './recovery';
 import { TaskSearch } from './search';
-import { emptySearch } from '../search.js';
+import { emptySearch, selectionSearch, type TaskSelection, type SearchState } from '../search.js';
 import { WorkspaceNav } from './workspace-nav';
 import { WorkspaceHeader } from './workspace-header';
 import { BrandMark } from './brand';
@@ -18,8 +18,9 @@ import type { Task, Status, ArchiveReceipt } from '../types.js';
 import { subscribe, getSnapshot, navigate, mutate, move, refresh, message, columns } from './store';
 import { isUnlocked, lock, offlineRequest, syncAfterCurrent } from '../offline.js';
 import { Auth, PasswordDialog, changeAccount } from './auth';
-import { Board } from './board';
-import { Files } from './files';
+import { Board, QuickEntryProvider } from './board';
+import { Files, useFileUploads } from './files';
+import { syncStatus } from './sync-status';
 import { Editor } from './editor';
 import { Dialog } from './dialog';
 import { CalendarView } from './calendar';
@@ -56,10 +57,12 @@ export function App() {
         <Auth theme={() => setPublicDialog('theme')} privacy={() => setPublicDialog('privacy')} />
       ) : (
         <PickerProvider key={state.epoch}>
-          <Workspace
-            theme={() => setPublicDialog('theme')}
-            privacy={() => setPublicDialog('privacy')}
-          />
+          <QuickEntryProvider>
+            <Workspace
+              theme={() => setPublicDialog('theme')}
+              privacy={() => setPublicDialog('privacy')}
+            />
+          </QuickEntryProvider>
         </PickerProvider>
       )}
       {publicDialog === 'theme' && <ThemeDialog close={() => setPublicDialog(null)} />}{' '}
@@ -74,6 +77,8 @@ export function App() {
 function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void }) {
   const state = useSyncExternalStore(subscribe, getSnapshot),
     { board, route } = state;
+  const uploads = useFileUploads();
+  const status = syncStatus(state, navigator.onLine, uploads.remaining, uploads.failures.length);
   const [editor, setEditor] = useState<{
       task: Task | null;
       draft?: Pick<Task, 'title' | 'notes' | 'tags' | 'category'>;
@@ -125,8 +130,11 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       .join(',');
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState(emptySearch);
+  const [review, setReview] = useState<SearchState | null>(null);
+  const reviewTasks = (selection: TaskSelection) => setReview(selectionSearch(route, selection));
   useEffect(() => {
     if (!route.query) return;
+    setReview(null);
     setSearch({
       ...emptySearch(),
       query: route.query,
@@ -175,7 +183,10 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           ))
       )
         return;
-      if (event.key.toLowerCase() === 'n' && getSnapshot().board) {
+      if (event.key === '?') {
+        event.preventDefault();
+        setModal('guide');
+      } else if (event.key.toLowerCase() === 'n' && getSnapshot().board) {
         event.preventDefault();
         setEditor({
           task: null,
@@ -463,6 +474,21 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
     ...new Set([...(board ? availableTags(board) : []), ...(route.tag ? [route.tag] : [])]),
   ].sort();
   const archived = board?.tasks.find((t) => t.id === details && t.archivedAt);
+  const showResults = (searchOpen || !!review) && !editor && !archived;
+  const notice = toast && (
+    <Toast
+      text={toast.text}
+      close={() => setToast(null)}
+      undo={
+        toast.undo
+          ? () => {
+              setToast(null);
+              run(toast.undo!);
+            }
+          : undefined
+      }
+    />
+  );
   const completed = board?.tasks.filter((t) => !t.archivedAt && t.status === 'done').length || 0;
   const week = board
     ? (() => {
@@ -573,26 +599,27 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
         />
         <div className="workspace-content">
           <WorkspaceHeader
-            ready={!!board}
+            board={board}
+            reviewTasks={reviewTasks}
             syncStatus={
               <>
                 <span
                   id="save-status"
-                  className={`save-status ${state.connectionStatus}`}
+                  className={`save-status ${status.connectionStatus}`}
                   role="status"
                 >
                   <Icon
                     name={
-                      state.connectionStatus === 'synced'
+                      status.connectionStatus === 'synced'
                         ? 'check-circle'
-                        : state.connectionStatus === 'pending'
+                        : status.connectionStatus === 'pending'
                           ? 'sync'
                           : 'info'
                     }
                   />
-                  {state.connection}
+                  {status.connection}
                 </span>
-                {state.fileAttention && route.view !== 'files' && (
+                {status.fileAttention && route.view !== 'files' && (
                   <a
                     href="#files"
                     onClick={(event) => {
@@ -684,7 +711,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
             />
           )}
           {route.view === 'files' ? (
-            <Files />
+            <Files uploads={uploads} />
           ) : board && route.view === 'calendar' ? (
             <CalendarView
               board={board}
@@ -701,7 +728,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
               }
             />
           ) : board && route.view === 'stats' ? (
-            <StatsView board={board} route={route} />
+            <StatsView board={board} route={route} reviewTasks={reviewTasks} />
           ) : board && route.view === 'time' ? (
             <TimeTrackingView board={board} route={route} />
           ) : board ? (
@@ -752,7 +779,20 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           initialState={search}
           close={() => setSearchOpen(false)}
           openTask={edit}
-          suspended={!searchOpen || !!editor || !!archived}
+          suspended={!showResults || !searchOpen || !!review}
+          notice={notice}
+          syncComplete={state.syncComplete}
+        />
+      )}
+      {board && review && (
+        <TaskSearch
+          review
+          board={board}
+          initialState={review}
+          close={() => setReview(null)}
+          openTask={edit}
+          suspended={!showResults}
+          notice={notice}
           syncComplete={state.syncComplete}
         />
       )}
@@ -771,9 +811,10 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           notificationsEnabled={enabled}
         />
       )}
-      {archived && (
+      {board && archived && (
         <ArchiveDetails
           task={archived}
+          timezone={board.timezone}
           close={() => setDetails(null)}
           remove={() =>
             run(async () => {
@@ -856,7 +897,7 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
           </button>
         </Dialog>
       )}
-      {modal === 'password' && <PasswordDialog close={() => setModal(null)} />}{' '}
+      {modal === 'password' && <PasswordDialog close={() => setModal(null)} notify={notify} />}{' '}
       {modal === 'nickname' && (
         <Nickname initial={board?.nickname || ''} close={() => setModal(null)} />
       )}{' '}
@@ -864,30 +905,11 @@ function Workspace({ theme, privacy }: { theme: () => void; privacy: () => void 
       {modal === 'import' && <ImportDialog close={() => setModal(null)} notify={notify} />}{' '}
       {modal === 'guide' && (
         <Dialog id="guide-dialog" title="How it works" onClose={() => setModal(null)}>
-          <GuideCopy />
-          {board && (
-            <p id="guide-timezone">
-              Your planning timezone is {board.timezone}. Weeks begin on Monday.
-            </p>
-          )}
+          <GuideCopy timezone={board?.timezone} />
         </Dialog>
       )}
       {board && <DayComplete />}
-      {toast && (
-        <Toast
-          text={toast.text}
-          close={() => setToast(null)}
-          undo={
-            toast.undo
-              ? () => {
-                  const undo = toast.undo!;
-                  setToast(null);
-                  run(undo);
-                }
-              : undefined
-          }
-        />
-      )}
+      {!showResults && notice}
       <div id="announcer" className="sr-only" aria-live="polite">
         {board?.reminders.length ? `${board.reminders.length} reminders are due.` : ''}
       </div>

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { Board, Task, Status, Category, TaskDraft } from '../types.js';
-import { Dialog } from './dialog';
+import { Dialog, useUnsavedChanges } from './dialog';
 import { Select, TagButton, DatePicker } from './pickers';
 import { columns, message, mutate } from './store';
 import { availableTags, normalizeTags } from '../tags.js';
@@ -92,15 +92,7 @@ export function Editor({
     if (dirty) setPending(action);
     else exit(action);
   }
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  useUnsavedChanges(dirty);
   const alive = useRef(true);
   useEffect(
     () => () => {

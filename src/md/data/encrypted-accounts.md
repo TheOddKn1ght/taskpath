@@ -4,7 +4,9 @@ Account access is invite-only. The user ID and password are both needed for sign
 
 Show the same Taskpath mark on the locked screen and in the workspace. During setup, keep the full assigned ID readable on a phone and let the user copy it explicitly. Make it available again in the unlocked User ID and nickname dialog so signing in elsewhere never requires locking the current device. Keep initial focus on the editable nickname. If clipboard access fails, offer manual selection. Put password requirements beside the new password and explain the risk of remembering a device beside the opt-in. Keep passwords masked by default, hide them again when leaving the page and clear them on submission, even after a failed attempt.
 
-A password change revokes the old session. A background sync can fail with an authorization error before the replacement login completes. Queue a fresh sync after that login and any in-flight sync so the current workspace can resume without a reload.
+Check the password length, confirmation and optional nickname locally before switching accounts. A typo during setup must not clear the remembered key or interrupt an unlocked tab. Give feedback beside the new password and confirmation while editing. Keep only the validation results in UI state and clear them with the fields.
+
+A password change revokes the old session. A background sync can fail with an authorization error before the replacement login completes. Queue a fresh sync after that login and any in-flight sync so the current workspace can resume without a reload. Distinguish an unconfirmed password change from a confirmed change followed by a failed sign-in. In the latter case, keep the workspace open and explain which password to use when signing back in.
 
 Password derivation happens in the page. The password derives separate authentication and encryption material; the server validates access and stores encrypted task envelopes rather than task plaintext. Wire-format validation is shared with the server through `public/crypto.ts`. Keep format validation strict so malformed or plaintext records cannot silently enter encrypted storage.
 

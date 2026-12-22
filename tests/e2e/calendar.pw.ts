@@ -1,12 +1,7 @@
 import { expect } from '@playwright/test';
 import { offlineTest as it } from './offline';
 
-it('week slots, dragging and resizing persist offline across desktop and phone', async ({
-  page,
-  context,
-  disconnect,
-  browserName,
-}) => {
+it.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { userId } = await (await page.request.get('/test-account?fresh=1')).json();
   await page.goto('/');
@@ -17,6 +12,14 @@ it('week slots, dragging and resizing persist offline across desktop and phone',
   await expect(page.locator('#save-status')).toContainText('All changes synced');
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.locator('[data-view="calendar"]').click();
+});
+
+it('week slots, dragging and resizing persist offline across desktop and phone', async ({
+  page,
+  context,
+  disconnect,
+  browserName,
+}) => {
   await disconnect();
   const tracks = page.locator('.week-track');
   await expect(tracks).toHaveCount(7);
@@ -55,8 +58,19 @@ it('week slots, dragging and resizing persist offline across desktop and phone',
   await expect(tracks).toHaveCount(3);
   await expect(tracks.nth(1)).toHaveClass(/is-today/);
   await checkAlignment(3);
+  const pane = page.locator('.week-scroll');
+  const away = await pane.evaluate((el) => {
+    el.scrollTop = el.scrollTop > 100 ? 0 : el.scrollHeight;
+    return el.scrollTop;
+  });
   await page.getByRole('button', { name: 'Next day' }).click();
   await expect(tracks.first()).toHaveClass(/is-today/);
+  await expect(pane).toHaveJSProperty('scrollTop', away);
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(tracks.nth(1)).toHaveClass(/is-today/);
+  await page.locator('.calendar-step').getByText('Today').click();
+  await expect(pane).not.toHaveJSProperty('scrollTop', away);
+  await expect(page.locator('.week-time-line time')).toBeInViewport();
   await page.reload();
   await expect(tracks).toHaveCount(3);
   await page.getByRole('button', { name: 'Week', exact: true }).click();
@@ -159,4 +173,71 @@ it('week slots, dragging and resizing persist offline across desktop and phone',
     browserName === 'chromium' ? '10:00' : '09:30',
   );
   await expect(card.locator('.task-date')).toHaveCount(0);
+});
+
+it('busy dates reveal every deadline and lead to the full month agenda offline', async ({
+  page,
+  disconnect,
+}) => {
+  await disconnect();
+  const today = page.locator('.week-day.is-today');
+  for (const title of ['A', 'B', 'C', 'D']) {
+    await today.locator('h3 button').click();
+    await page.locator('#task-title').fill('Deadline ' + title);
+    await page.locator('#save-task').click();
+    await expect(page.locator('#task-dialog')).toHaveCount(0);
+  }
+  const more = today.locator('.calendar-more');
+  await expect(more).toHaveText('+2 more');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(more).toHaveAccessibleName(/^\+3 more\. Show all 4 tasks due/);
+  await more.press('Enter');
+  const list = page.locator('#calendar-deadlines');
+  await expect(list.locator('.calendar-task')).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await more.click();
+  await list.getByRole('button', { name: /^Deadline D/ }).click();
+  await expect(page.locator('#task-title')).toHaveValue('Deadline D');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Month', exact: true }).click();
+  await page.locator('.month-cell:not(.is-today) .month-day-number').first().click();
+  const overflow = page.locator('.month-cell.is-today .month-more');
+  await expect(overflow).toHaveText('+1 more');
+  await overflow.click();
+  await expect(page.locator('.month-cell.is-today .month-day')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('#calendar-agenda')).toBeFocused();
+  await expect(page.locator('#calendar-agenda-title')).toBeInViewport();
+  await expect(page.locator('#calendar-agenda .calendar-task')).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+it('a drop keeps the schedule saved in another tab during the drag', async ({ page, context }) => {
+  await page.locator('.week-track.is-today .week-slot').press('Enter');
+  await page.locator('#task-title').fill('Planning');
+  await page.locator('#save-task').click();
+  const block = page.locator('.week-block').filter({ hasText: 'Planning' });
+  await expect(block).toHaveAttribute('title', /09:00–09:30/);
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Planning', exact: true }).press('Enter');
+  await other.getByRole('spinbutton', { name: 'Duration (minutes)' }).fill('45');
+  await page.bringToFront();
+  await page.locator('.week-scroll').evaluate((el) => {
+    el.scrollTop = parseFloat(getComputedStyle(el).getPropertyValue('--hour')) * 7;
+  });
+  const box = (await block.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 60, { steps: 6 });
+  await expect(page.locator('.week-preview')).toBeVisible();
+  await other.locator('#save-task').evaluate((button: HTMLButtonElement) => button.click());
+  await expect(block).toHaveAttribute('title', /09:00–09:45/);
+  await page.mouse.up();
+  await expect(page.locator('#calendar-view [role="alert"]')).toContainText('schedule changed');
+  await expect(block).toHaveAttribute('title', /09:00–09:45/);
 });

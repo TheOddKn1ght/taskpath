@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { computeStats } from '../public/stats';
+import { computeStats, deadlineCounts } from '../public/stats';
 import type { Task } from '../public/types';
 const calendar = { day: '2026-10-07', week: '2026-10-05', timezone: 'UTC' };
 const task = (id: string, values: Partial<Task> = {}): Task => ({
@@ -43,6 +43,26 @@ test('snapshot counts open columns, overdue, due this week and reminders', () =>
   );
   expect(s.open).toEqual({ today: 1, week: 1, later: 2 });
   expect([s.done, s.overdue, s.dueThisWeek, s.reminders]).toEqual([1, 1, 2, 1]);
+});
+test('deadline counts match Stats, independently of planning columns and filtered by category and tag', () => {
+  const { day } = calendar;
+  const due = { dueDate: day, tags: ['client'], category: 'work' as const };
+  const tasks = [
+    task('due later', due),
+    task('different tag', { ...due, tags: ['home'] }),
+    task('different category', { ...due, category: 'personal' }),
+    task('planned today', { ...due, status: 'today', dueDate: '2026-10-06' }),
+    done('completed', '2026-10-07T10:00:00Z', due),
+    task('archived', { ...due, archivedAt: '2026-10-01T00:00:00Z' }),
+    task('deleted', { ...due, deletedAt: '2026-10-01T00:00:00Z' }),
+  ];
+  const stats = computeStats(tasks, calendar);
+  expect(stats.dueToday).toBe(3);
+  expect(stats.open.today).toBe(1);
+  expect(deadlineCounts(tasks, day, { category: 'work', tag: 'client' })).toEqual({
+    overdue: 1,
+    dueToday: 1,
+  });
 });
 test('completions bucket by workspace day and Monday week, including archived tasks', () => {
   const tasks = [

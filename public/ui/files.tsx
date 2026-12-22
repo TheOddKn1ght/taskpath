@@ -11,23 +11,59 @@ import {
 import { isUnlocked } from '../offline.js';
 import { Icon } from './icons';
 import { ActionMenu } from './action-menu';
-import { Dialog } from './dialog';
-import { message } from './store';
+import { Dialog, useUnsavedChanges } from './dialog';
+import { getSnapshot, message } from './store';
+const fileDate = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' });
 function size(bytes: number) {
   if (bytes < 1000) return `${bytes} byte${bytes === 1 ? '' : 's'}`;
   const scale = bytes >= 1e6 ? 1e6 : 1000;
   const amount = (bytes / scale).toLocaleString('en', { maximumFractionDigits: 2 });
   return `${amount} ${scale === 1e6 ? 'MB' : 'KB'}`;
 }
-export function Files() {
+export function useFileUploads() {
+  const queue = useRef<File[]>([]);
+  const [remaining, setRemaining] = useState(0);
+  const [failures, setFailures] = useState<string[]>([]);
+  useUnsavedChanges(remaining > 0);
+  useEffect(
+    () => () => {
+      queue.current = [];
+    },
+    [],
+  );
+  async function add(files: File[]) {
+    if (!files.length || queue.current.length || !isUnlocked()) return;
+    const { epoch } = getSnapshot();
+    const failed: string[] = [];
+    queue.current = files;
+    setFailures([]);
+    setRemaining(files.length);
+    while (queue.current.length) {
+      const file = queue.current[0];
+      try {
+        await addFile(file);
+      } catch (e) {
+        failed.push(`Could not add “${file.name}”. ${message(e)}`);
+      }
+      if (!isUnlocked() || getSnapshot().epoch !== epoch) return;
+      queue.current.shift();
+      setRemaining(queue.current.length);
+    }
+    setFailures(failed);
+  }
+  return { add, remaining, failures, dismiss: () => setFailures([]) };
+}
+export function Files({ uploads }: { uploads: ReturnType<typeof useFileUploads> }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof listFiles>> | null>(null),
     [query, setQuery] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
+    [retrying, setRetrying] = useState(false),
     [drag, setDrag] = useState(false),
     [preview, setPreview] = useState<{ url: string; name: string; failed?: boolean } | null>(null),
     [edit, setEdit] = useState<{
       id: string;
+      changeId: string;
       name: string;
       remove: boolean;
     } | null>(null);
@@ -76,20 +112,23 @@ export function Files() {
   const uploadsDisabled = quota?.maxFileBytes === 0;
   const localBytes = data?.files.reduce((sum, f) => sum + (f.cached ? f.bytes : 0), 0) ?? 0;
   const deletions = data?.deletions.length ?? 0;
+  const pendingUploads = data?.files.some((file) => file.pending === 'upload');
+  const adding = uploads.remaining > 0;
+  async function retry() {
+    setRetrying(true);
+    setError('');
+    try {
+      await syncFiles({ afterCurrent: true });
+      if (alive.current) await refresh();
+    } finally {
+      if (alive.current) setRetrying(false);
+    }
+  }
   function upload(files: File[]) {
-    void action(async () => {
-      if (uploadsDisabled) throw new Error('Uploads are disabled for this account.');
-      const failures: string[] = [];
-      for (const file of files) {
-        if (!alive.current || !isUnlocked()) return;
-        try {
-          await addFile(file);
-        } catch (e) {
-          failures.push(`Could not add “${file.name}”. ${message(e)}`);
-        }
-      }
-      if (failures.length && alive.current && isUnlocked()) setError(failures.join('\n'));
-    });
+    if (uploadsDisabled) return setError('Uploads are disabled for this account.');
+    if (adding) return setError('Wait for the current files to finish saving, then try again.');
+    setError('');
+    void uploads.add(files);
   }
   async function open(id: string, view: boolean) {
     const file = await readStoredFile(id);
@@ -137,6 +176,16 @@ export function Files() {
     }
     setPreview(null);
   };
+  const attention = !!(error || data?.error || uploads.failures.length);
+  const progress = !data
+    ? 'Loading files…'
+    : adding
+      ? 'Saving files on this device. Keep this page open until they finish.'
+      : pendingUploads
+        ? 'Keep the original files until uploads finish.'
+        : deletions
+          ? `${deletions} deletion${deletions === 1 ? '' : 's'} waiting to sync`
+          : '';
   return (
     <section
       id="files-view"
@@ -159,24 +208,13 @@ export function Files() {
       <header className="files-heading">
         <div>
           <h2>Files</h2>
-          <p className="files-usage">
-            {data && `${size(localBytes)} on this device`}
-            {quota ? (
-              <>
-                {' · '}
-                {size(quota.usedBytes)} of {size(quota.quotaBytes)} synced
-                {' · '}
-                {uploadsDisabled ? 'Uploads disabled' : `${size(quota.maxFileBytes)} per file`}
-                {quota.usedBytes > quota.quotaBytes && ' · Over quota'}
-              </>
-            ) : (
-              data && ' · Connect to check storage limits.'
-            )}
+          <p>
+            <Icon name="lock" /> Encrypted on this device before upload.
           </p>
         </div>
         <button
           className="primary-button"
-          disabled={busy || uploadsDisabled}
+          disabled={busy || adding || uploadsDisabled}
           onClick={() => input.current?.click()}
         >
           <Icon name="upload" /> Upload files
@@ -191,44 +229,110 @@ export function Files() {
             e.target.value = '';
           }}
         />
-        <button className="file-sync-button" disabled={busy} onClick={() => void action(syncFiles)}>
-          <Icon name="sync" /> Retry sync
+        <button
+          className="file-sync-button"
+          disabled={retrying}
+          aria-busy={retrying}
+          onClick={() => void retry()}
+        >
+          <Icon name="sync" /> {retrying ? 'Syncing…' : 'Retry sync'}
         </button>
       </header>
-      <input
-        type="search"
-        aria-label="Search files"
-        placeholder="Search filenames"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <p className="files-status" role="status" data-error={!!(error || data?.error)}>
-        {error ||
-          data?.error ||
-          (!data
-            ? 'Loading files…'
-            : deletions
-              ? `${deletions} deletion${deletions === 1 ? '' : 's'} waiting to sync`
-              : 'Files are encrypted before leaving this device.')}
-      </p>
+      <div className="files-toolbar">
+        <label className="files-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="Search files"
+            placeholder="Search filenames"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {data && (
+          <div className="files-usage">
+            <p>
+              <span>{size(localBytes)} on this device</span>
+              <span className="storage-separator"> · </span>
+              {quota ? (
+                <>
+                  <span>
+                    {size(quota.usedBytes)} of {size(quota.quotaBytes)} synced
+                  </span>
+                  {' · '}
+                  <span>
+                    {uploadsDisabled ? 'Uploads disabled' : `${size(quota.maxFileBytes)} per file`}
+                  </span>
+                  {quota.usedBytes > quota.quotaBytes && <strong> · Over quota</strong>}
+                </>
+              ) : (
+                <span>Connect to check storage limits.</span>
+              )}
+            </p>
+            {quota && quota.quotaBytes > 0 && (
+              <meter
+                aria-label="Synced storage"
+                aria-valuetext={`${size(quota.usedBytes)} of ${size(quota.quotaBytes)}`}
+                max={quota.quotaBytes}
+                value={Math.min(quota.usedBytes, quota.quotaBytes)}
+              />
+            )}
+          </div>
+        )}
+      </div>
+      <div className="files-status" role="status" data-error={attention}>
+        {uploads.failures.length > 0 && (
+          <div className="file-failures">
+            <span>{uploads.failures.join('\n')}</span>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Dismiss file errors"
+              onClick={uploads.dismiss}
+            >
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
+        {error && !edit && <p>{error}</p>}
+        {data?.error && <p>{data.error}</p>}
+        {progress && <p>{progress}</p>}
+      </div>
       <div className="files-list">
         {files.map((f) => (
-          <article className="file-row" key={f.envelope.fileId}>
+          <article
+            className="file-row"
+            key={f.envelope.fileId}
+            aria-labelledby={`file-name-${f.envelope.fileId}`}
+          >
+            <span className="file-type" aria-hidden="true">
+              {f.details.name.match(/\.([a-z0-9]{1,4})$/i)?.[1].toUpperCase() ?? (
+                <Icon name="files" />
+              )}
+            </span>
             <div className="file-info">
-              <h3>{f.details.name}</h3>
+              <h3 id={`file-name-${f.envelope.fileId}`} dir="auto">
+                {f.details.name}
+              </h3>
               <p>
-                {size(f.bytes)} · {new Date(f.envelope.createdAt).toLocaleDateString('en')} ·{' '}
-                {fileStatus(f)}
+                <span>
+                  {size(f.bytes)} · {fileDate.format(new Date(f.envelope.createdAt))}
+                </span>
+                <span className="file-state" data-error={!!f.error || 'unreadable' in f}>
+                  <Icon
+                    name={
+                      f.error || 'unreadable' in f
+                        ? 'info'
+                        : f.pending || !f.cached
+                          ? 'sync'
+                          : 'check-circle'
+                    }
+                  />
+                  {'unreadable' in f ? 'Cannot open this file' : fileStatus(f)}
+                </span>
               </p>
             </div>
             <div className="file-actions">
-              <button
-                className="file-action-button"
-                disabled={busy || !f.cached || 'unreadable' in f}
-                onClick={() => void action(() => open(f.envelope.fileId, false))}
-              >
-                <Icon name="download" /> Download
-              </button>
               {['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.details.type) && (
                 <button
                   className="file-action-button"
@@ -238,7 +342,15 @@ export function Files() {
                   <Icon name="eye" /> Preview
                 </button>
               )}
+              <button
+                className="file-action-button"
+                disabled={busy || !f.cached || 'unreadable' in f}
+                onClick={() => void action(() => open(f.envelope.fileId, false))}
+              >
+                <Icon name="download" /> Download
+              </button>
               <ActionMenu
+                key={f.envelope.metadata.changeId}
                 label={'More options for ' + f.details.name}
                 triggerClassName="file-menu-trigger"
                 popupClassName="file-menu-popover"
@@ -251,6 +363,7 @@ export function Files() {
                     setError('');
                     setEdit({
                       id: f.envelope.fileId,
+                      changeId: f.envelope.metadata.changeId,
                       name: f.details.name,
                       remove: false,
                     });
@@ -267,6 +380,7 @@ export function Files() {
                     setError('');
                     setEdit({
                       id: f.envelope.fileId,
+                      changeId: f.envelope.metadata.changeId,
                       name: f.details.name,
                       remove: true,
                     });
@@ -281,11 +395,14 @@ export function Files() {
         ))}
         {data && !files.length && (
           <p className="files-empty">
+            <Icon name={query ? 'search' : 'files'} />
             {query
               ? 'No matching files.'
               : uploadsDisabled
                 ? 'No files yet. Uploads are disabled for this account.'
-                : 'Drop files here or choose Upload files.'}
+                : !quota
+                  ? 'No files saved on this device.'
+                  : 'Drop files here or choose Upload files.'}
           </p>
         )}
       </div>
@@ -319,7 +436,10 @@ export function Files() {
           id="file-action"
           title={edit.remove ? 'Delete file' : 'Rename file'}
           className="file-action-dialog"
-          onClose={() => setEdit(null)}
+          onClose={() => {
+            setError('');
+            setEdit(null);
+          }}
           busy={busy}
         >
           <form
@@ -327,8 +447,8 @@ export function Files() {
               e.preventDefault();
               const name = String(new FormData(e.currentTarget).get('name'));
               void action(async () => {
-                if (edit.remove) await deleteStoredFile(edit.id);
-                else await renameStoredFile(edit.id, name);
+                if (edit.remove) await deleteStoredFile(edit.id, edit.changeId);
+                else await renameStoredFile(edit.id, name, edit.changeId);
                 if (alive.current) setEdit(null);
               });
             }}
@@ -344,6 +464,7 @@ export function Files() {
                 aria-label="Filename"
                 defaultValue={edit.name}
                 maxLength={255}
+                readOnly={busy}
                 autoFocus
               />
             )}

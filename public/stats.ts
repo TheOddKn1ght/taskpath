@@ -1,4 +1,4 @@
-import type { Category, Task } from './types.js';
+import type { Category, Route, Task } from './types.js';
 import { calendarAt } from './offline-model.js';
 import { shiftDate } from './picker-model.js';
 import { trackedTime } from './time-tracking.js';
@@ -14,6 +14,7 @@ export interface Stats {
   open: { today: number; week: number; later: number };
   done: number;
   overdue: number;
+  dueToday: number;
   dueThisWeek: number;
   reminders: number;
   completed: number;
@@ -31,6 +32,41 @@ function quantile(sorted: number[], q: number) {
   const at = (sorted.length - 1) * q,
     low = Math.floor(at);
   return sorted[low] + (sorted[Math.min(low + 1, sorted.length - 1)] - sorted[low]) * (at - low);
+}
+export function deadlineCounts(
+  tasks: Task[],
+  day: string,
+  scope?: Pick<Route, 'category' | 'tag'>,
+) {
+  let overdue = 0,
+    dueToday = 0;
+  for (const t of tasks) {
+    if (!t.dueDate || t.archivedAt || t.deletedAt || t.status === 'done') continue;
+    if (scope && scope.category !== 'all' && t.category !== scope.category) continue;
+    if (scope?.tag && !t.tags.includes(scope.tag)) continue;
+    if (t.dueDate < day) overdue++;
+    else if (t.dueDate === day) dueToday++;
+  }
+  return { overdue, dueToday };
+}
+export function trackingStats(tasks: Task[], now: number): Stats['tracking'] {
+  const tracked = tasks
+    .filter((task) => !task.deletedAt && task.timeTracking)
+    .map((task) => ({
+      id: task.id,
+      title: task.title,
+      elapsedMs: trackedTime(task, now),
+      running: !!task.timeTracking?.startedAt,
+    }))
+    .sort((a, b) => b.elapsedMs - a.elapsedMs || a.id.localeCompare(b.id));
+  const totalMs = tracked.reduce((sum, task) => sum + task.elapsedMs, 0);
+  return {
+    totalMs,
+    averageMs: tracked.length ? totalMs / tracked.length : 0,
+    count: tracked.length,
+    running: tracked.filter((task) => task.running).length,
+    tasks: tracked,
+  };
 }
 export function computeStats(
   tasks: Task[],
@@ -90,31 +126,15 @@ export function computeStats(
     .filter((c) => c.day >= since && Number.isFinite(Date.parse(c.task.createdAt)))
     .map((c) => Math.max(0, c.at - Date.parse(c.task.createdAt)) / DAY)
     .sort((a, b) => a - b);
-  const tracked = live
-    .filter((task) => task.timeTracking)
-    .map((task) => ({
-      id: task.id,
-      title: task.title,
-      elapsedMs: trackedTime(task, now),
-      running: !!task.timeTracking?.startedAt,
-    }))
-    .sort((a, b) => b.elapsedMs - a.elapsedMs || a.id.localeCompare(b.id));
-  const totalMs = tracked.reduce((sum, task) => sum + task.elapsedMs, 0);
   return {
-    tracking: {
-      totalMs,
-      averageMs: tracked.length ? totalMs / tracked.length : 0,
-      count: tracked.length,
-      running: tracked.filter((task) => task.running).length,
-      tasks: tracked,
-    },
+    tracking: trackingStats(live, now),
     open: {
       today: open.filter((t) => t.status === 'today').length,
       week: open.filter((t) => t.status === 'week').length,
       later: open.filter((t) => t.status === 'later').length,
     },
     done: current.length - open.length,
-    overdue: open.filter((t) => t.dueDate && t.dueDate < day).length,
+    ...deadlineCounts(open, day),
     dueThisWeek: open.filter((t) => t.dueDate && t.dueDate >= week && t.dueDate <= weekEnd).length,
     reminders: open.filter((t) => t.reminderAt && !t.reminderDismissedAt).length,
     completed: completions.length,

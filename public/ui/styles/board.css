@@ -191,6 +191,7 @@
 }
 
 .task-dates {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -387,6 +388,12 @@
 .task-tracking.running {
   color: var(--accent);
   font-weight: 600;
+}
+
+@container (width < 148px) {
+  .task-dates .timer-label {
+    display: none;
+  }
 }
 
 .task-tracking {
@@ -735,11 +742,12 @@
   flex: none;
 }
 
-/* Skip off-screen card layout/paint without removing focus, find-in-page,
-   accessibility or drag targets from the document. The browser remembers sizes. */
-.task-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 140px;
+/* Reserve estimated heights only deep in desktop lists. A phone tap needs stable targets. */
+@media (min-width: 761px) {
+  .task-card:where(:nth-child(n + 13)) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 140px;
+  }
 }
 .task-card:focus-within,
 .task-card.dragging,

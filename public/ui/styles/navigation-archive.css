@@ -51,6 +51,11 @@
   border-top: 1px solid var(--line);
   margin-top: auto;
 }
+.sidebar-tools kbd {
+  margin-left: auto;
+  margin-right: 0;
+  background: var(--surface);
+}
 .sidebar-inner button:focus-visible {
   outline-offset: -2px;
 }
@@ -164,6 +169,7 @@
     margin-right: 12px;
   }
   #main .app-heading {
+    container-type: inline-size;
     width: auto;
     min-width: 0;
     justify-content: flex-start;
@@ -185,16 +191,28 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  #greeting:empty {
+    display: none;
+  }
+  @container (width < 340px) {
+    #week-label {
+      display: none;
+    }
+  }
   #main .toolbar {
     grid-column: 1 / -1;
     width: 100%;
     flex-wrap: wrap;
     gap: 10px;
   }
-  .toolbar > .search {
+  .search-group {
     flex: 1;
     min-width: 160px;
     max-width: 360px;
+  }
+  .search-group:has(.deadlines) {
+    min-width: min(100%, 300px);
+    max-width: 560px;
   }
   .task-filters > :is(#category-filter, #tag-filter) {
     max-width: 150px;
@@ -224,7 +242,7 @@
 }
 
 @media (min-width: 761px) and (max-width: 1050px) {
-  .toolbar > .search {
+  .toolbar .search-group {
     flex: 1 0 100%;
     max-width: none;
   }
@@ -262,7 +280,6 @@
 .archive-list {
   display: grid;
   gap: 10px;
-  max-width: 920px;
 }
 
 .archived-card {
@@ -274,6 +291,7 @@
 }
 
 .archive-copy {
+  flex: 1;
   min-width: 0;
 }
 
@@ -288,11 +306,20 @@
 }
 
 .archived-card .card-tags {
-  margin-left: 0;
+  margin: 0;
+  flex: 0 1 auto;
+  max-width: 36%;
 }
 
 .archived-card .tag-chip {
-  min-height: 44px;
+  min-height: 32px;
+  font-size: 11px;
+  border-radius: 8px;
+  border-color: transparent;
+  background: var(--column);
+}
+.archived-card .tag-chip:hover {
+  border-color: var(--card-hover);
 }
 
 .archive-actions {
@@ -320,6 +347,7 @@
 }
 
 #archive-details-content {
+  margin-top: 16px;
   display: grid;
   gap: 12px;
   line-height: 1.6;
@@ -361,6 +389,12 @@
     align-items: flex-start;
     flex-direction: column;
     gap: 8px;
+  }
+  .archived-card .card-tags {
+    max-width: 100%;
+  }
+  .archived-card .tag-chip {
+    min-height: 44px;
   }
   .archive-actions {
     width: 100%;

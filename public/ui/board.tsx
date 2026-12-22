@@ -1,4 +1,7 @@
 import {
+  createContext,
+  useContext,
+  type ReactNode,
   useRef,
   useState,
   useEffect,
@@ -10,11 +13,12 @@ import { flushSync } from 'react-dom';
 import type { Board as BoardData, Task, Status, Route } from '../types.js';
 import { columns, boardOrder, move, mutate, message, navigate } from './store';
 import { Icon } from './icons';
+import { useUnsavedChanges } from './dialog';
 import { Select } from './pickers';
 import { menuKeyDown, positionMenu } from './action-menu';
 import { TaskMenu } from './task-menu';
 import { dueLabel } from '../dates.js';
-import { useTrackingClock } from './time-tracking';
+import { focusTimer, useTrackingClock } from './time-tracking';
 import { formatTrackedTime, trackedTime } from '../time-tracking.js';
 export const dateLabel = (iso: string | null) =>
   iso
@@ -357,13 +361,13 @@ export function Board({
                   <time dateTime={t.reminderAt}>{dateLabel(t.reminderAt)}</time>
                 </span>
               )}
-              {t.timeTracking && <CardTimer task={t} serverTime={board.serverTime} />}
+              {t.timeTracking && <CardTimer task={t} />}
             </div>
           )}
         {archived && tags}
         <div className={archived ? 'archive-actions' : 'task-bottom'}>
           {!archived && tags}
-          {archived && t.timeTracking && <CardTimer task={t} serverTime={board.serverTime} />}
+          {archived && t.timeTracking && <CardTimer task={t} />}
           <div className="task-actions">
             {archived ? (
               <button
@@ -715,14 +719,43 @@ const columnHints = {
 };
 
 function ColumnLinks() {
+  const [current, setCurrent] = useState<Status>('today');
+  const bar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = bar.current!;
+    const columns = [...nav.parentElement!.querySelectorAll<HTMLElement>('.column')];
+    const update = () => {
+      if (!nav.offsetHeight) return;
+      const bottom =
+        window.scrollY > 0 &&
+        document.documentElement.scrollHeight <= window.scrollY + innerHeight + 1;
+      const top = nav.getBoundingClientRect().bottom;
+      const threshold = top + Math.min(96, innerHeight * 0.2);
+      const column = bottom
+        ? (columns.find(
+            (c) => c === document.activeElement && c.getBoundingClientRect().bottom > top,
+          ) ?? columns.at(-1))
+        : columns.findLast((c) => c.getBoundingClientRect().top <= threshold);
+      setCurrent((column?.dataset.status as Status) || 'today');
+    };
+    const resize = new ResizeObserver(update);
+    for (const column of columns) resize.observe(column);
+    window.addEventListener('scroll', update, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', update);
+      resize.disconnect();
+    };
+  }, []);
   return (
-    <nav className="column-links" aria-label="Jump to column">
+    <nav className="column-links" ref={bar} aria-label="Jump to column">
       {boardOrder.map((status) => (
         <button
           key={status}
           type="button"
+          aria-current={status === current ? 'location' : undefined}
           onClick={() => {
             const column = document.getElementById('column-' + status)?.closest('section');
+            setCurrent(status);
             column?.focus({ preventScroll: true });
             column?.scrollIntoView({ block: 'start' });
           }}
@@ -735,24 +768,44 @@ function ColumnLinks() {
   );
 }
 
-function CardTimer({ task, serverTime }: { task: Task; serverTime: string }) {
+function CardTimer({ task }: { task: Task }) {
   const running = !!task.timeTracking?.startedAt;
-  const now = useTrackingClock(serverTime, running);
+  const now = useTrackingClock(running);
+  const duration = formatTrackedTime(trackedTime(task, now));
   return (
     <button
       type="button"
       className={running ? 'task-tracking running' : 'task-tracking'}
       onClick={() => {
         navigate({ view: 'time' });
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        requestAnimationFrame(() => focusTimer(task.id));
       }}
       aria-label={`Track time for ${task.title}`}
+      aria-description={running ? 'Running · ' + duration : duration}
     >
-      <Icon name="clock" />
-      {running ? 'Running · ' : ''}
-      {formatTrackedTime(trackedTime(task, now))}
+      <Icon name={running ? 'play' : 'clock'} />
+      {running && <span className="timer-label">Running ·</span>}
+      <span>{duration}</span>
     </button>
   );
+}
+
+type Entry = { title: string; busy: boolean; error: string };
+const emptyEntry: Entry = { title: '', busy: false, error: '' };
+type Entries = Partial<Record<Status, Entry>>;
+const EntriesContext = createContext<{
+  entries: Entries;
+  update: (column: Status, value: Entry) => void;
+} | null>(null);
+
+// Keep drafts through navigation without rerendering every card on each keystroke.
+export function QuickEntryProvider({ children }: { children: ReactNode }) {
+  const [entries, setEntries] = useState<Entries>({});
+  useUnsavedChanges(Object.values(entries).some((entry) => !!entry.title.trim()));
+  function update(column: Status, value: Entry) {
+    setEntries((current) => ({ ...current, [column]: value }));
+  }
+  return <EntriesContext.Provider value={{ entries, update }}>{children}</EntriesContext.Provider>;
 }
 
 function QuickAdd({
@@ -764,27 +817,22 @@ function QuickAdd({
   route: Route;
   notify: (s: string) => void;
 }) {
-  const [title, setTitle] = useState('');
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { entries, update } = useContext(EntriesContext)!;
+  const { title, busy, error } = entries[status] ?? emptyEntry;
+  const [open, setOpen] = useState(!!title);
   const saving = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const alive = useRef(true);
+  const focusRequested = useRef(false);
   useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (open && !busy) input.current?.focus();
+    if (open && !busy && focusRequested.current) {
+      focusRequested.current = false;
+      input.current?.focus();
+    }
   }, [open, busy]);
   function cancel() {
-    if (saving.current) return;
-    setTitle('');
-    setError('');
+    if (saving.current || busy) return;
+    update(status, emptyEntry);
     setOpen(false);
     requestAnimationFrame(() => trigger.current?.focus());
   }
@@ -796,7 +844,10 @@ function QuickAdd({
         className="quick-add-trigger"
         hidden={open}
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          focusRequested.current = true;
+          setOpen(true);
+        }}
       >
         <Icon name="plus" /> Add task
       </button>
@@ -814,10 +865,10 @@ function QuickAdd({
           }}
           onSubmit={async (e) => {
             e.preventDefault();
-            if (saving.current) return;
+            if (saving.current || busy) return;
             saving.current = true;
-            setBusy(true);
-            setError('');
+            focusRequested.current = true;
+            update(status, { title, busy: true, error: '' });
             try {
               const result = await mutate('/api/tasks', 'POST', {
                 title,
@@ -825,15 +876,12 @@ function QuickAdd({
                 category: route.category === 'work' ? 'work' : 'personal',
                 tags: route.tag ? [route.tag] : [],
               });
-              if (alive.current) {
-                setTitle('');
-                notify(`Task added to ${columns[result.task.status]}.`);
-              }
+              update(status, emptyEntry);
+              notify(`Task added to ${columns[result.task.status]}.`);
             } catch (e) {
-              if (alive.current) setError(message(e));
+              update(status, { title, busy: false, error: message(e) });
             } finally {
               saving.current = false;
-              if (alive.current) setBusy(false);
             }
           }}
         >
@@ -846,7 +894,7 @@ function QuickAdd({
             maxLength={240}
             autoComplete="off"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => update(status, { title: e.target.value, busy: false, error: '' })}
             disabled={busy}
           />
           <button

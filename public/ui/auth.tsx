@@ -5,6 +5,7 @@ import {
   createVault,
   unlockVault,
   replacePassword,
+  validatePassword,
   validUserId,
   normalizeNickname,
 } from '../crypto.js';
@@ -66,32 +67,64 @@ function PasswordField({
   busy: boolean;
 }) {
   const field = useRef<HTMLInputElement>(null),
-    [visible, setVisible] = useState(false);
+    [visible, setVisible] = useState(false),
+    [check, setCheck] = useState<'idle' | 'valid' | 'invalid'>('idle');
   const id = name === 'password' ? 'unlock-password' : 'password-' + name,
-    hint = !current && name !== 'confirm';
+    confirm = name === 'confirm',
+    hint = confirm
+      ? { idle: '', valid: 'Matches', invalid: 'No match' }
+      : { idle: '15–1,024 characters', valid: 'Valid length', invalid: 'Use 15–1,024 characters' };
   useEffect(() => {
-    const abort = new AbortController(),
+    const input = field.current!,
+      form = input.form!,
+      abort = new AbortController(),
       options = { signal: abort.signal },
-      hide = () => setVisible(false);
-    field.current?.form?.addEventListener('submit', hide, options);
+      hide = () => setVisible(false),
+      reset = () => {
+        hide();
+        setCheck('idle');
+      };
+    if (!current) {
+      const password = form.querySelector<HTMLInputElement>('[autocomplete="new-password"]')!;
+      const update = (event: Event) => {
+        if (!input.value) return setCheck('idle');
+        const typing = document.activeElement === input && event.type === 'input';
+        if (confirm) {
+          if (input.value === password.value) return setCheck('valid');
+          setCheck(typing && input.value.length < password.value.length ? 'idle' : 'invalid');
+        } else {
+          try {
+            validatePassword(input.value);
+            setCheck('valid');
+          } catch {
+            setCheck(typing ? 'idle' : 'invalid');
+          }
+        }
+      };
+      form.addEventListener('input', update, options);
+      input.addEventListener('blur', update, options);
+    }
+    form.addEventListener('submit', reset, options);
+    form.addEventListener('reset', reset, options);
     document.addEventListener('visibilitychange', hide, options);
     window.addEventListener(
       'taskpath-locked',
       () => {
-        hide();
-        if (field.current) field.current.value = '';
+        reset();
+        input.value = '';
       },
       options,
     );
     return () => abort.abort();
-  }, []);
+  }, [current, confirm]);
   return (
     <div className="field">
       <div className="password-label">
         <label htmlFor={id}>{label}</label>
-        {hint && (
-          <span id={id + '-hint'} className="password-hint">
-            15–1,024 characters
+        {!current && (
+          <span id={id + '-hint'} className="password-hint" data-check={check} role="status">
+            {check === 'valid' && <Icon name="check" />}
+            {hint[check]}
           </span>
         )}
       </div>
@@ -109,7 +142,8 @@ function PasswordField({
           autoCorrect="off"
           autoCapitalize="none"
           autoComplete={current ? 'current-password' : 'new-password'}
-          aria-describedby={hint ? id + '-hint' : undefined}
+          aria-invalid={check === 'invalid' || undefined}
+          aria-describedby={!current ? id + '-hint' : undefined}
         />
         <button
           type="button"
@@ -117,7 +151,7 @@ function PasswordField({
           aria-controls={id}
           aria-label={
             (visible ? 'Hide ' : 'Show ') +
-            (name === 'confirm' ? 'password confirmation' : label.toLowerCase())
+            (confirm ? 'password confirmation' : label.toLowerCase())
           }
           onClick={() => setVisible(!visible)}
         >
@@ -163,6 +197,10 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
         throw new Error('Enter the full user ID from your invitation. It starts with u_.');
       if (!crypto.subtle)
         throw new Error('Open Taskpath over HTTPS or localhost to use encryption.');
+      const password = String(data.get('password'));
+      validatePassword(password);
+      if (token && password !== data.get('confirm')) throw new Error('The passwords do not match.');
+      const nickname = token ? normalizeNickname(data.get('nickname')) : '';
       if (selectedAccount() !== userId) {
         await switchAccount(userId);
         epoch = getSnapshot().epoch;
@@ -177,15 +215,11 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
         online = false;
         config = record.config;
       }
-      const password = String(data.get('password'));
-      let key,
-        nickname = '';
+      let key;
       if (token) {
         if (config)
           throw new Error('This invitation has already been used. Choose “Sign in instead” below.');
         if (!online) throw new Error('Connect to accept your invitation.');
-        if (password !== data.get('confirm')) throw new Error('The passwords do not match.');
-        nickname = normalizeNickname(data.get('nickname'));
         const vault = await createVault(password);
         if (!valid()) return;
         await authApi.setup({ userId, token, config: vault.config, credential: vault.credential });
@@ -290,10 +324,22 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
             {token && (
               <>
                 <PasswordField name="confirm" label="Confirm password" busy={busy} />
-                <label className="field">
-                  Nickname (optional)
-                  <input name="nickname" autoComplete="nickname" maxLength={80} readOnly={busy} />
-                </label>
+                <div className="field">
+                  <div className="password-label">
+                    <label htmlFor="setup-nickname">Nickname (optional)</label>
+                    <span className="password-hint" id="setup-nickname-hint">
+                      40 characters max
+                    </span>
+                  </div>
+                  <input
+                    id="setup-nickname"
+                    name="nickname"
+                    autoComplete="nickname"
+                    maxLength={80}
+                    readOnly={busy}
+                    aria-describedby="setup-nickname-hint"
+                  />
+                </div>
               </>
             )}
             <label className="remember-option">
@@ -375,9 +421,16 @@ export function Auth({ theme, privacy }: { theme: () => void; privacy: () => voi
     </section>
   );
 }
-export function PasswordDialog({ close }: { close: () => void }) {
+export function PasswordDialog({
+  close,
+  notify,
+}: {
+  close: () => void;
+  notify: (text: string) => void;
+}) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
+    [changed, setChanged] = useState(false),
     alive = useRef(true);
   useEffect(
     () => () => {
@@ -385,22 +438,40 @@ export function PasswordDialog({ close }: { close: () => void }) {
     },
     [],
   );
+  if (changed)
+    return (
+      <Dialog id="password-dialog" title="Password changed" onClose={close}>
+        <p role="alert" className="password-result">
+          Your password changed, but this browser couldn’t sign back in. When you’re online, sign in
+          with your new password to resume syncing.
+        </p>
+        <button type="button" className="primary-button" autoFocus data-dialog-close>
+          Back to workspace
+        </button>
+      </Dialog>
+    );
   return (
     <Dialog id="password-dialog" title="Change password" onClose={close} busy={busy}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
           const el = e.currentTarget,
             data = new FormData(el);
           setBusy(true);
           setError('');
           const id = selectedAccount(),
             epoch = getSnapshot().epoch;
+          let stage: 'checking' | 'sending' | 'changed' = 'checking';
           try {
+            validatePassword(data.get('new'));
             if (data.get('new') !== data.get('confirm'))
               throw new Error('The new passwords do not match.');
             if (!id) throw new Error('Select an account first.');
-            const config = await configuration(id);
+            const config = await configuration(id).catch((error) => {
+              if (errorStatus(error)) throw error;
+              throw new Error('Connect to Taskpath to change your password.');
+            });
             if (!config || config.vaultId !== (await localState()).config?.vaultId)
               throw new Error('Vault identity changed.');
             const replacement = await replacePassword(
@@ -409,7 +480,9 @@ export function PasswordDialog({ close }: { close: () => void }) {
               config,
             );
             if (epoch !== getSnapshot().epoch || !isUnlocked()) return;
+            stage = 'sending';
             await authApi.changePassword(id, { ...replacement, revision: config.revision });
+            stage = 'changed';
             await localState((record) => {
               if (
                 record.config?.vaultId === config.vaultId &&
@@ -417,17 +490,24 @@ export function PasswordDialog({ close }: { close: () => void }) {
               )
                 record.config = replacement.config;
             }, id);
+            if (epoch !== getSnapshot().epoch || !isUnlocked()) return;
             await authApi.login({
               userId: id,
               credential: replacement.credential,
               revision: replacement.config.revision,
             });
             if (alive.current) {
-              void syncAfterCurrent().catch(() => {});
+              notify('Password changed.');
               close();
             }
           } catch (e) {
-            if (alive.current)
+            if (!alive.current) return;
+            if (stage === 'changed') setChanged(true);
+            else if (stage === 'sending' && (errorStatus(e) ?? 500) >= 500)
+              setError(
+                'Couldn’t confirm the change. Keep both passwords and try signing in with the new one first when you’re online.',
+              );
+            else
               setError(
                 e instanceof Error && e.name === 'OperationError'
                   ? 'Current password is incorrect.'
@@ -435,6 +515,7 @@ export function PasswordDialog({ close }: { close: () => void }) {
               );
           } finally {
             el.reset();
+            if (stage === 'changed' && alive.current) void syncAfterCurrent().catch(() => {});
             if (alive.current) setBusy(false);
           }
         }}
@@ -451,8 +532,8 @@ export function PasswordDialog({ close }: { close: () => void }) {
             {error}
           </p>
         )}
-        <button className="primary-button" disabled={busy}>
-          Change password
+        <button className="primary-button" disabled={busy} aria-busy={busy}>
+          {busy ? 'Changing password…' : 'Change password'}
         </button>
       </form>
     </Dialog>

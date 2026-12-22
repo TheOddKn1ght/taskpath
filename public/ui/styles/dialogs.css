@@ -267,33 +267,75 @@ dialog.task-dialog[open] {
   margin-top: 15px;
 }
 
+#guide-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: 580px;
+  overflow: hidden;
+}
+#guide-dialog .dialog-top {
+  padding-bottom: 12px;
+}
 .guide-copy {
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
-
-.guide-copy p {
-  margin-top: 18px;
+.guide-copy section {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
-
-.guide-copy strong {
-  font-weight: 550;
+.guide-copy section + section {
+  margin-top: 16px;
+}
+.guide-copy h3,
+#guide-timezone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--accent);
 }
-
+.guide-copy h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.guide-copy p {
+  margin-top: 8px;
+}
+.guide-copy strong {
+  font-weight: 600;
+  color: var(--text);
+}
 #guide-timezone {
-  color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
-
+#guide-timezone svg {
+  width: 15px;
+}
 .guide-shortcuts {
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 22px;
-  line-height: 2;
+  margin: 12px 0 0;
 }
-
+.guide-shortcuts > div {
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.guide-shortcuts dd {
+  margin-left: auto;
+  color: var(--text);
+  white-space: nowrap;
+}
+.guide-shortcuts kbd {
+  background: var(--surface);
+  padding: 4px 6px;
+  margin: 0 2px;
+}
 kbd {
   display: inline-block;
   font: 11px monospace;

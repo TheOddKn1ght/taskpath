@@ -12,7 +12,8 @@ import {
   type CalendarEntry,
 } from '../calendar-model.js';
 import { shiftDate } from '../picker-model.js';
-import { message, mutate } from './store';
+import { TaskEditConflict } from '../offline-model.js';
+import { getSnapshot, message, mutate } from './store';
 
 type Schedule = NonNullable<Task['schedule']>;
 type Gesture = {
@@ -32,22 +33,26 @@ const clamp = (n: number, max: number) => Math.max(0, Math.min(n, max));
 
 export function WeekGrid({
   board,
+  todayRequest,
   days,
   byDay,
   create,
   edit,
   step,
+  showDue,
   dueChip,
 }: {
   board: Board;
+  todayRequest: number;
   days: string[];
   byDay: Map<string, CalendarEntry[]>;
   create: (day: string, start?: string) => void;
   edit: (task: Task) => void;
   step: (n: number) => void;
+  showDue: (day: string) => void;
   dueChip: (entry: CalendarEntry) => ReactNode;
 }) {
-  const { day: today, timezone, serverTime } = board;
+  const { day: today, timezone } = board;
 
   const columns = useMemo(
     () =>
@@ -67,22 +72,29 @@ export function WeekGrid({
   const hasDue = columns.some((col) => col.due.length > 0);
   const scroll = useRef<HTMLDivElement>(null),
     grid = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState(Date.parse(serverTime));
+  const [phone, setPhone] = useState(() => matchMedia('(max-width: 760px)').matches);
+  const dueLimit = phone ? 2 : 3;
   useEffect(() => {
-    const base = Date.parse(serverTime),
-      offset = base - Date.now();
-    setNow(base);
-    const timer = setInterval(() => setNow(Date.now() + offset), 30000);
+    const media = matchMedia('(max-width: 760px)');
+    const update = () => setPhone(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 30000);
     return () => clearInterval(timer);
-  }, [serverTime]);
-  const timeLabel = workspaceClock(now, timezone);
+  }, []);
+  const timeLabel = workspaceClock(Date.now() + getSnapshot().clockOffset, timezone);
   const current = minutes(timeLabel);
   const thisWeek = days.includes(today);
   useLayoutEffect(() => {
     const pane = scroll.current!,
-      body = grid.current!;
-    pane.scrollTop = (body.offsetHeight * current) / 1440 - pane.clientHeight * 0.35;
-  }, [days]);
+      body = grid.current!,
+      hoursHeight = pane.clientHeight - pane.firstElementChild!.clientHeight;
+    pane.scrollTop = (body.offsetHeight * current) / 1440 - hoursHeight * 0.4;
+    if (todayRequest) pane.querySelector('.week-now')?.scrollIntoView({ block: 'nearest' });
+  }, [todayRequest]);
   const gesture = useRef<Gesture | null>(null),
     swipe = useRef<{ x: number; y: number } | null>(null);
   const [preview, setPreview] = useState<{ task: Task; schedule: Schedule } | null>(null);
@@ -151,8 +163,15 @@ export function WeekGrid({
     const task = g.block.task;
     if (g.next.start === task.schedule?.start && g.next.duration === task.schedule.duration) return;
     setError('');
-    void mutate('/api/tasks/' + task.id, 'PATCH', { schedule: g.next }).catch((e) =>
-      setError(message(e)),
+    void mutate('/api/tasks/' + task.id, 'PATCH', {
+      schedule: g.next,
+      expected: { schedule: task.schedule },
+    }).catch((e) =>
+      setError(
+        e instanceof TaskEditConflict
+          ? 'The schedule changed elsewhere. Your drop was canceled. Check the new time and try again.'
+          : message(e),
+      ),
     );
   }
   useEffect(() => {
@@ -243,7 +262,27 @@ export function WeekGrid({
                     <strong>{Number(day.slice(8))}</strong>
                   </button>
                 </h3>
-                {hasDue && <div className="week-due">{due.map(dueChip)}</div>}
+                {hasDue && (
+                  <div className="week-due">
+                    {due.length > dueLimit ? (
+                      <>
+                        {due.slice(0, dueLimit - 1).map(dueChip)}
+                        <button
+                          type="button"
+                          className="calendar-more"
+                          aria-haspopup="dialog"
+                          aria-label={`+${due.length - dueLimit + 1} more. Show all ${due.length} tasks due on ${label}`}
+                          onClick={() => showDue(day)}
+                        >
+                          +{due.length - dueLimit + 1}
+                          {!phone && ' more'}
+                        </button>
+                      </>
+                    ) : (
+                      due.map(dueChip)
+                    )}
+                  </div>
+                )}
               </section>
             ))}
           </div>

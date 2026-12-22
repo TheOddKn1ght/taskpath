@@ -165,21 +165,9 @@
     min-height: 44px;
     font-size: 14px;
   }
-  .toolbar > .search {
+  .search-group {
     grid-area: 3 / 1 / auto / -1;
-    width: 100%;
-    min-height: 46px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--surface);
-    padding: 0 12px;
-  }
-  .toolbar > .search:focus-within {
-    border-color: var(--focus);
-  }
-  .search input {
-    font-size: 16px;
-    min-height: 44px;
+    min-width: 0;
   }
   .task-filters {
     grid-area: 4 / 1 / auto / -1;
@@ -244,6 +232,10 @@
     font-size: 12px;
     font-weight: 550;
   }
+  .column-links button[aria-current] {
+    color: var(--accent);
+    box-shadow: inset 0 -2px var(--accent);
+  }
   .column-links button:is(:hover, :focus-visible) {
     background: var(--hover);
     color: var(--accent);
@@ -258,6 +250,12 @@
   }
   .board:not(.is-focused) :is(.column, .task-card, button, input) {
     scroll-margin-top: calc(54px + env(safe-area-inset-top));
+  }
+  .board:not(.is-archive) :is(.task-card, button, input) {
+    scroll-margin-bottom: 64px;
+  }
+  .board:not(.is-archive) {
+    padding-bottom: 16px;
   }
   .board {
     grid-template-columns: minmax(0, 1fr);

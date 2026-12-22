@@ -59,9 +59,16 @@ export function WorkspaceNav({
           ))}
         </nav>
         <div className="sidebar-tools">
-          <button type="button" onClick={guide} title="How it works" aria-label="How it works">
+          <button
+            type="button"
+            onClick={guide}
+            title="How it works (?)"
+            aria-label="How it works"
+            aria-keyshortcuts="?"
+          >
             <Icon name="help" />
             <span className="nav-label">How it works</span>
+            {!collapsed && <kbd aria-hidden="true">?</kbd>}
           </button>
           <button type="button" onClick={lock} title="Lock workspace" aria-label="Lock workspace">
             <Icon name="lock" />
