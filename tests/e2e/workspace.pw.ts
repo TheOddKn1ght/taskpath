@@ -99,6 +99,22 @@ test('Back and Forward distinguish sanitized links and preserve filters through 
   await expect(tag).toHaveText('finance');
 });
 
+test('empty board illustrations align across columns on phones', async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const illustrations = page.locator('.column .empty-state .column-art');
+    await expect(illustrations).toHaveCount(4);
+    const offsets = await illustrations.evaluateAll((images) =>
+      images.map(
+        (image) =>
+          image.getBoundingClientRect().left -
+          image.closest('.column')!.getBoundingClientRect().left,
+      ),
+    );
+    expect(Math.max(...offsets) - Math.min(...offsets)).toBeLessThan(1);
+  }
+});
+
 test('short columns retain their jump highlight on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const jumps = page.getByRole('navigation', { name: 'Jump to column' });
